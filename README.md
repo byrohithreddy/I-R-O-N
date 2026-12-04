@@ -14,7 +14,7 @@
 [![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-4.0-38bdf8?style=flat-square&logo=tailwindcss)](https://tailwindcss.com/)
 [![License](https://img.shields.io/badge/License-Proprietary%20%2F%20All%20Rights%20Reserved-crimson?style=flat-square)](LICENSE)
 
-[Live Production](https://iron-recruitment.pages.dev) • [Overview](#-overview) • [System Architecture](#-system-architecture) • [Security & Auth Architecture](#-security--authentication-architecture) • [Key Features](#-key-features) • [Placement Governance Rules](#-the-24-strict-placement-governance-rules) • [Database & Schema](#-database-schema--data-model) • [Repository Structure](#-repository-structure) • [License](#-license--intellectual-property)
+[Live Production](https://iron-recruitment.pages.dev) • [Overview](#-overview) • [System Architecture](#-system-architecture) • [Security & Auth Architecture](#-security--authentication-architecture) • [Key Features](#-key-features) • [Concurrency Benchmark](#-concurrency-benchmark) • [Placement Governance Rules](#-the-24-strict-placement-governance-rules) • [Database & Schema](#-database-schema--data-model) • [Repository Structure](#-repository-structure) • [License](#-license--intellectual-property)
 
 </div>
 
@@ -177,6 +177,54 @@ Campus placement operations in India strictly operate on **Indian Standard Time 
 - Live KPI dashboard: Placement percentage, highest package, median CTC, department distributions.
 - Recruitment funnel visualization: Applications → Round 1 → Technical Rounds → Final Selects.
 - Institutional Excel and CSV reports formatted for NAAC, NIRF, and NBA audit compliance.
+
+---
+
+## ⚡ Concurrency Benchmark
+
+The apply path is the only write-heavy endpoint in I.R.O.N. Every submission inserts an `applications` row and, when eligible, a `round_candidates` row in the same transaction. `scripts/test-concurrency.ts` fires a simultaneous burst at `/api/applications/apply` with `Promise.allSettled`, injecting same-millisecond duplicate submissions to attack the `UNIQUE(drive_id, student_id)` constraint directly.
+
+| Concurrent requests | Duration | Throughput | Duplicates blocked | Duplicate rows in DB | 5xx |
+| --- | --- | --- | --- | --- | --- |
+| 1,025 (1,000 students + 25 duplicates) | 1.70 s | 601.9 req/s | 25 / 25 | 0 | 0 |
+| 1,525 (1,500 students + 25 duplicates) | 4.16 s | 366.7 req/s | 25 / 25 | 0 | 0 |
+
+**Environment:** local runtime — `bun run dev`, Express with `node:sqlite` (`DatabaseSync`) in WAL mode on `localhost:3000`, single process. No connection pool, no load-generator tuning. The edge deployment runs the same schema and constraints on Cloudflare D1; it has **not** been benchmarked yet, so these figures describe the local runtime only.
+
+### What the runs establish
+
+- **Duplicate prevention is enforced by the database, not by application code.** All 25 same-millisecond duplicates were rejected with `409 Conflict` by the composite unique constraint, and the post-run audit found 0 duplicate rows. A race that skips an `if` statement still cannot produce a duplicate.
+- **No partial writes.** Each application and its Round 1 enrolment commit inside one `db.batch()` transaction, so the audit found 0 orphaned candidates — no student is ever recorded as applied without being enrolled in Round 1.
+- **No failure under contention.** 0 HTTP 500s, 0 dropped connections, 0 unhandled rejections across both runs. Write contention (`SQLITE_BUSY`) is absorbed by a bounded three-attempt retry with jitter.
+
+### The knee: 1.5× the load, 2.45× the time
+
+Throughput falls 39% between the runs — 601.9 req/s at 1,025 requests, 366.7 req/s at 1,525. Under linear scaling the second run would have finished in about 2.6 s; it took 4.16 s.
+
+Two effects stack up:
+
+1. **Every write is serialised.** `LocalSqliteDatabase.batch()` issues a synchronous `BEGIN` / `COMMIT` through `node:sqlite` on a single process, so concurrent transactions queue instead of running in parallel. At 1,000 requests the queue stays ahead of the client; at 1,500 it does not.
+2. **The cost per transaction rises as the queue grows.** 1,000 transactions in 1.70 s is ~1.70 ms each; 1,500 in 4.16 s is ~2.77 ms each — 63% more expensive per write, from deeper queueing, WAL checkpointing and a growing index on `applications`.
+
+This is a **write-serialisation ceiling, not a CPU or memory ceiling**. Reads are unaffected: WAL mode lets readers proceed during a write, so eligibility lookups and dashboards keep serving while the write queue drains.
+
+Roughly: **the apply endpoint's ceiling on this runtime sits near 1,000 concurrent transactions**, and past that point added concurrency converts into latency almost linearly.
+
+### What would move it
+
+1. **Batch the burst server-side.** Accept N applications in one request and insert them in a single transaction — N lock acquisitions become one.
+2. **Queue the writes.** Return `202 Accepted`, drain a durable queue into batched transactions, and stop making the client wait on the lock.
+3. **Leave the single-writer store.** Postgres with row-level concurrency removes the ceiling, at the cost of the edge simplicity D1 provides.
+
+For a campus drive this ceiling is comfortably out of reach: 1,000 submissions landing inside 1.7 seconds is far beyond a real drive, whose load is bursty across minutes. It is documented because knowing where a system breaks is worth more than assuming it does not.
+
+### Reproduce
+
+```bash
+bun run dev                                              # terminal 1
+bun run test:concurrency                                 # terminal 2 — defaults to 1,500 against localhost:3000
+bun run test:concurrency http://localhost:3000/api 1000  # explicit run size
+```
 
 ---
 
