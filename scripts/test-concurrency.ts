@@ -39,15 +39,20 @@ export async function runConcurrencyTest(
   console.log(`Authenticating as TPO Admin to set up concurrency test environment...`);
   let authToken = '';
   try {
-    const loginRes = await fetch(`${apiBaseUrl}/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: 'Tpo_admin', password: 'tpo_password_2026' }),
-    });
-    if (loginRes.ok) {
-      const loginData = await loginRes.json();
-      authToken = loginData.token;
-      console.log(`✓ TPO Admin authentication successful.`);
+    const adminPassword = process.env.TPO_ADMIN_PASSWORD || '';
+    if (!adminPassword) {
+      console.warn('TPO_ADMIN_PASSWORD is not set; skipping admin authentication step.');
+    } else {
+      const loginRes = await fetch(`${apiBaseUrl}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: 'Tpo_admin', password: adminPassword }),
+      });
+      if (loginRes.ok) {
+        const loginData = await loginRes.json();
+        authToken = loginData.token;
+        console.log(`✓ TPO Admin authentication successful.`);
+      }
     }
   } catch (err: any) {
     console.warn(`TPO Admin login notice:`, err.message);

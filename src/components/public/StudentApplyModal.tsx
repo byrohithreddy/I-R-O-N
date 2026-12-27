@@ -244,7 +244,7 @@ export const StudentApplyModal: React.FC<StudentApplyModalProps> = ({
             <div className="flex flex-col sm:flex-row gap-2">
               <input
                 type="text"
-                placeholder="e.g. 23N31A2101"
+                placeholder="e.g. 23XX1A0101"
                 value={rollNumber}
                 onChange={(e) => {
                   setRollNumber(e.target.value.toUpperCase());

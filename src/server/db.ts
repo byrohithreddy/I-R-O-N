@@ -120,8 +120,16 @@ export async function initializeDatabase(db: IronDatabase): Promise<void> {
     .first();
 
   if (!existingTpo) {
+    const initialPassword = process.env.TPO_INITIAL_PASSWORD?.trim();
+    if (!initialPassword) {
+      console.warn(
+        '[IRON Backend] No Tpo_admin account exists yet. Set TPO_INITIAL_PASSWORD in your environment (.env) and restart to create the initial admin account.'
+      );
+      return;
+    }
+
     const tpoSalt = generateSalt();
-    const tpoHash = await hashPassword('tpo_password_2026', tpoSalt);
+    const tpoHash = await hashPassword(initialPassword, tpoSalt);
 
     await db
       .prepare(

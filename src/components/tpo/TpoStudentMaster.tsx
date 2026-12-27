@@ -30,11 +30,11 @@ interface TpoStudentMasterProps {
 }
 
 const DEFAULT_SAMPLE_DATA = `S.NO,ROLLNO,STUDENT NAME,BRANCH,EMAILID,PHONENO,GENDER,BACKLOGS,B.TECH CGPA
-1,23N31A2101,ABDUL MOEED SAFWAN,AERO,abdulsafwan398@gmail.com,8074930066,MALE,2,6.6
-2,23N31A2102,KARRI ROSHITH,AERO,kroshith847@gmail.com,6302377830,MALE,0,7.97
-3,23N31A2103,DEVARAMPALLY PRAVEEN KUMAR,AERO,praveen200417@gmail.com,9866300072,MALE,0,6.81
-4,23N31A2104,AKULA GOUTHAM KRISHNA GOUD,AERO,bunnygoud126@gmail.com,9392115068,MALE,7,4.96
-5,23N31A2105,ALLE BHANU TEJA,AERO,bhanuabt@gmail.com,7569924147,MALE,0,8`;
+1,23XX1A0101,AARAV SHARMA,AERO,aarav.sharma@example.edu,9000000001,MALE,2,6.6
+2,23XX1A0102,PRIYA NAIR,AERO,priya.nair@example.edu,9000000002,FEMALE,0,7.97
+3,23XX1A0103,ROHAN VERMA,AERO,rohan.verma@example.edu,9000000003,MALE,0,6.81
+4,23XX1A0104,ANANYA REDDY,AERO,ananya.reddy@example.edu,9000000004,FEMALE,1,7.45
+5,23XX1A0105,KABIR MENON,AERO,kabir.menon@example.edu,9000000005,MALE,0,8.2`;
 
 // Strip spaces, punctuation, and line breaks so headers like "S.N\nO", "BACKLOG\nS", "B.TECH CGPA" normalize reliably
 function normalizeHeaderKey(raw: string): string {
@@ -942,7 +942,7 @@ export const TpoStudentMaster: React.FC<TpoStudentMasterProps> = ({ onRefresh })
               <input
                 type="text"
                 required
-                placeholder="e.g. 23N31A2101"
+                placeholder="e.g. 23XX1A0101"
                 value={formData.rollNumber || ''}
                 onChange={(e) => setFormData({ ...formData, rollNumber: e.target.value.toUpperCase() })}
                 className="w-full min-h-10 sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs font-mono uppercase border border-[#CBD4C7] rounded-lg sm:rounded focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
@@ -953,7 +953,7 @@ export const TpoStudentMaster: React.FC<TpoStudentMasterProps> = ({ onRefresh })
               <input
                 type="text"
                 required
-                placeholder="e.g. ABDUL MOEED SAFWAN"
+                placeholder="e.g. AARAV SHARMA"
                 value={formData.fullName || ''}
                 onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
                 className="w-full min-h-10 sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs border border-[#CBD4C7] rounded-lg sm:rounded focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"

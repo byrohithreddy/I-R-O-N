@@ -1,6 +1,7 @@
 -- I.R.O.N. (Institutional Recruitment & Operations Network)
--- Clean Bootstrap Seed for Cloudflare D1 (Run AFTER schema.sql)
--- Default TPO Administrator (password hashed with salted PBKDF2-SHA256, 100k iterations)
+-- Clean Bootstrap Seed Template for Cloudflare D1 (Run AFTER schema.sql)
+-- Do NOT commit real password hashes. Copy this file to d1-seed.local.sql (gitignored)
+-- and replace the placeholders below using the PBKDF2 command in CLOUDFLARE_DEPLOY.md.
 -- Default username: Tpo_admin
 
 INSERT OR IGNORE INTO users (
@@ -8,8 +9,8 @@ INSERT OR IGNORE INTO users (
 ) VALUES (
     'usr_tpo_admin',
     'Tpo_admin',
-    '8bf8a9f9914db7c8366b320810244a75685ad96312a37afe0cb19338f3ec4a47',
-    '7d449ebcb43c1fc8160e9a7d12d4c200',
+    '<GENERATED_PBKDF2_SHA256_HASH_HEX>',
+    '<GENERATED_16_BYTE_SALT_HEX>',
     'TPO',
     NULL,
     NULL,

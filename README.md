@@ -73,7 +73,7 @@ Navigation is matched to each role's actual number of views rather than using on
 All legacy patch migrations have been removed. The entire database lives in a **single fresh 15-table schema** (`schema.sql`) plus one minimal bootstrap seed (`d1-seed.sql`):
 
 - **`schema.sql`** — Authoritative fresh DDL for all 15 tables, foreign keys, `CHECK` constraints, `UNIQUE` indexes, and seeded `sync_revisions` scopes (`public`, `students`, `tpo`).
-- **`d1-seed.sql`** — Minimal bootstrap seed inserting the initial `Tpo_admin` account via `INSERT OR IGNORE` (no duplicate DDL).
+- **`d1-seed.sql`** — Clean placeholder template for creating the initial `Tpo_admin` account via `INSERT OR IGNORE` (copy to gitignored `d1-seed.local.sql` with a freshly generated salted PBKDF2 hash).
 
 ### Key Tables
 
@@ -206,10 +206,10 @@ See [`DESIGN.md`](./DESIGN.md) for full derived tokens and contrast guidelines, 
 │   ├── index.css                  # Tailwind v4 theme & 4-color CSS variables
 │   └── main.tsx                   # React 19 entrypoint
 ├── CLOUDFLARE_DEPLOY.md           # Step-by-step Cloudflare Pages + D1 deployment guide
-├── d1-seed.sql                    # Clean bootstrap TPO seed (INSERT OR IGNORE)
+├── d1-seed.sql                    # Bootstrap TPO seed template (no committed hashes)
 ├── schema.sql                     # Authoritative fresh 15-table relational schema
 ├── server.ts                      # Express server entrypoint with gzip middleware
-├── wrangler.toml                  # Cloudflare Pages & D1 bindings
+├── wrangler.example.toml          # Cloudflare Pages & D1 template (copy to gitignored wrangler.toml)
 ├── PRODUCT.md                     # Roles, workflows & governance rules
 ├── DESIGN.md                      # 4-color palette & UI system tokens
 └── README.md                      # Project documentation

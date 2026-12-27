@@ -1,3 +1,4 @@
+# Copy this file to wrangler.toml (which is gitignored) and fill in your D1 database_id
 name = "iron"
 compatibility_date = "2026-09-01"
 pages_build_output_dir = "dist"
@@ -6,7 +7,7 @@ pages_build_output_dir = "dist"
 [[d1_databases]]
 binding = "DB"
 database_name = "iron-db"
-database_id = "b943e6ec-265f-464c-8491-0a841b894788"
+database_id = "<YOUR_D1_DATABASE_ID>"
 
 [vars]
 APP_NAME = "IRON"
