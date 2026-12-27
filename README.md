@@ -42,7 +42,7 @@ It runs on a **100% free-tier Cloudflare Pages + D1 SQLite architecture** with f
                         |                                   |
                         v                                   v
             [ Cloudflare D1 SQLite ]               [ Local node:sqlite ]
-            schema.sql / 0001_initial              WAL · PRAGMAs · Sync
+               schema.sql + seed                    WAL · PRAGMAs · Sync
                         |                                   |
                         +-----------------+-----------------+
                                           |
@@ -70,10 +70,9 @@ Navigation is matched to each role's actual number of views rather than using on
 
 ## Fresh Database Schema
 
-All legacy patch migrations have been consolidated into a **single authoritative fresh 15-table schema**. Apply either `schema.sql` or `migrations/0001_initial_schema.sql` followed by `d1-seed.sql` on a fresh database:
+All legacy patch migrations have been removed. The entire database lives in a **single fresh 15-table schema** (`schema.sql`) plus one minimal bootstrap seed (`d1-seed.sql`):
 
-- **`schema.sql`** — Canonical fresh DDL for all 15 tables, foreign keys, `CHECK` constraints, `UNIQUE` indexes, and seeded `sync_revisions` scopes (`public`, `students`, `tpo`).
-- **`migrations/0001_initial_schema.sql`** — Identical consolidated baseline migration for Cloudflare D1 (`wrangler d1 migrations apply`).
+- **`schema.sql`** — Authoritative fresh DDL for all 15 tables, foreign keys, `CHECK` constraints, `UNIQUE` indexes, and seeded `sync_revisions` scopes (`public`, `students`, `tpo`).
 - **`d1-seed.sql`** — Minimal bootstrap seed inserting the initial `Tpo_admin` account via `INSERT OR IGNORE` (no duplicate DDL).
 
 ### Key Tables
@@ -98,7 +97,7 @@ All legacy patch migrations have been consolidated into a **single authoritative
 
 ## Cloudflare Deployment
 
-A complete step-by-step deployment guide covering D1 creation, schema migrations, Pages deployment, `JWT_SECRET` setup, local D1 testing, and post-deploy verification is available in:
+A complete step-by-step guide covering the all-in-one fresh setup (**Frontend: Cloudflare Pages**, **Backend: Cloudflare Workers / Pages Functions**, **Database: Cloudflare D1** from `schema.sql` + `d1-seed.sql`), `JWT_SECRET` setup, local testing, and post-deploy verification is available in:
 
 **[Read the Cloudflare Deployment Guide (`CLOUDFLARE_DEPLOY.md`)](./CLOUDFLARE_DEPLOY.md)**
 
@@ -156,7 +155,7 @@ All verified suites and build checks pass cleanly:
 | **D1 Safety & Capacity** | Chunked parameterized `IN` queries (`<= 85` params), atomic SQL batch capacity guard, and campus NAT dual-key rate limiting | **PASS** |
 | **Compression & Parity** | Gzip compression active on Express `/api` JSON > 1 KB; identical API contract across Cloudflare Pages Functions and Express | **PASS** |
 | **Role-Tailored Navigation** | Collapsible desktop sidebar + mobile 4-tab bar & More drawer for TPO; compact single-bar inline switcher for Landing, Coordinator, and HR | **PASS** |
-| **Database Schema** | Clean 15-table fresh schema (`schema.sql` & `migrations/0001_initial_schema.sql`) and minimal `d1-seed.sql` bootstrap | **PASS** |
+| **Database Schema** | Single clean 15-table fresh schema (`schema.sql`) and minimal `d1-seed.sql` bootstrap with zero migrations folder | **PASS** |
 
 ---
 
@@ -177,9 +176,7 @@ See [`DESIGN.md`](./DESIGN.md) for full derived tokens and contrast guidelines, 
 
 ```
 .
-├── functions/api/[[route]].ts     # Cloudflare Pages Functions (D1 Edge API)
-├── migrations/
-│   └── 0001_initial_schema.sql    # Consolidated fresh 15-table D1 baseline migration
+├── functions/api/[[route]].ts     # Cloudflare Workers backend (Pages Functions + D1 API)
 ├── scripts/
 │   └── test-concurrency.ts        # Concurrency & high-load simulation script
 ├── src/

@@ -7,7 +7,6 @@ pages_build_output_dir = "dist"
 binding = "DB"
 database_name = "iron-db"
 database_id = "b943e6ec-265f-464c-8491-0a841b894788"
-migrations_dir = "./migrations"
 
 [vars]
 APP_NAME = "IRON"

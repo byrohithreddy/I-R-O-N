@@ -1,5 +1,5 @@
 -- I.R.O.N. (Institutional Recruitment & Operations Network)
--- Clean Bootstrap Seed for Cloudflare D1 (Run AFTER schema.sql / 0001_initial_schema.sql)
+-- Clean Bootstrap Seed for Cloudflare D1 (Run AFTER schema.sql)
 -- Default TPO Administrator (password hashed with salted PBKDF2-SHA256, 100k iterations)
 -- Default username: Tpo_admin
 
