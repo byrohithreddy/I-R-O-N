@@ -6,7 +6,10 @@ export interface User {
   role: 'TPO' | 'COORDINATOR' | 'HR';
   driveId?: string;
   companyName?: string;
+  fullName?: string;
   isActive: boolean;
+  iat?: number;
+  exp?: number;
 }
 
 export interface Student {

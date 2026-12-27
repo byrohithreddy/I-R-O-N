@@ -83,16 +83,73 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   const path = url.pathname;
   const method = request.method;
 
+  const SESSION_COOKIE_NAME = 'iron_session';
+  const SESSION_TTL_SECONDS = 86400; // Strict 24-hour login session
+
+  const requestOrigin = request.headers.get('Origin');
+  const isSameOrigin = Boolean(requestOrigin && requestOrigin === url.origin);
   const corsHeaders: Record<string, string> = {
-    'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, If-None-Match',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, If-None-Match, X-Requested-With',
     'Access-Control-Expose-Headers': 'ETag, X-Iron-Revisions, Retry-After',
+    'Vary': 'Origin',
+    ...(isSameOrigin && requestOrigin
+      ? {
+          'Access-Control-Allow-Origin': requestOrigin,
+          'Access-Control-Allow-Credentials': 'true',
+        }
+      : {}),
   };
 
   if (method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
+
+  const parseCookieValue = (cookieHeader: string | null, name: string): string | null => {
+    if (!cookieHeader) return null;
+    for (const part of cookieHeader.split(';')) {
+      const idx = part.indexOf('=');
+      if (idx === -1) continue;
+      if (part.slice(0, idx).trim() === name) {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      }
+    }
+    return null;
+  };
+
+  const extractSessionToken = (): { token: string | null; source: 'bearer' | 'cookie' | null } => {
+    const authHeader = request.headers.get('Authorization');
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      const bearer = authHeader.substring(7).trim();
+      if (bearer) return { token: bearer, source: 'bearer' };
+    }
+    const cookieToken = parseCookieValue(request.headers.get('Cookie'), SESSION_COOKIE_NAME);
+    if (cookieToken) {
+      return { token: cookieToken, source: 'cookie' };
+    }
+    return { token: null, source: null };
+  };
+
+  const isCookieCsrfSafe = (source: 'bearer' | 'cookie' | null): boolean => {
+    if (source !== 'cookie') return true;
+    if (['GET', 'HEAD', 'OPTIONS'].includes(method)) return true;
+    if (request.headers.get('X-Requested-With')) return true;
+    const origin = request.headers.get('Origin');
+    if (origin) {
+      try {
+        return new URL(origin).host.toLowerCase() === url.host.toLowerCase();
+      } catch {
+        return false;
+      }
+    }
+    return false;
+  };
+
+  const buildSessionCookieHeader = (token: string): string =>
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${SESSION_TTL_SECONDS}; HttpOnly; Secure; SameSite=None; Partitioned`;
+
+  const buildClearSessionCookieHeader = (): string =>
+    `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=None; Partitioned`;
 
   const readRevisions = async (scopeKeys: string[]): Promise<Record<string, number>> => {
     const revisions: Record<string, number> = {};
@@ -139,14 +196,38 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     MBA: 'Master of Business Administration',
   };
 
-  // Real Web Crypto HMAC-SHA256 JWT Signature Verification
-  const getAuthUser = async (): Promise<any | null> => {
-    if (!secret) return null;
-    const authHeader = request.headers.get('Authorization');
-    if (!authHeader || !authHeader.startsWith('Bearer ')) return null;
-    const token = authHeader.substring(7);
+  // Real Web Crypto HMAC-SHA256 JWT Signature Verification (Bearer or 24h HttpOnly Cookie)
+  const getAuthStatus = async (): Promise<{
+    user: any | null;
+    source: 'bearer' | 'cookie' | null;
+    errorResponse?: Response;
+  }> => {
+    if (!secret) {
+      return {
+        user: null,
+        source: null,
+        errorResponse: jsonResponse({ error: 'Server authentication configuration error: JWT_SECRET is not configured' }, 500),
+      };
+    }
+
+    const { token, source } = extractSessionToken();
+    if (!token) {
+      return {
+        user: null,
+        source: null,
+        errorResponse: jsonResponse({ error: 'Unauthorized: Authentication token is missing or invalid' }, 401),
+      };
+    }
+
+    const clearIfCookie: Record<string, string> = source === 'cookie' ? { 'Set-Cookie': buildClearSessionCookieHeader() } : {};
     const parts = token.split('.');
-    if (parts.length !== 3) return null;
+    if (parts.length !== 3) {
+      return {
+        user: null,
+        source,
+        errorResponse: jsonResponse({ error: 'Session expired or token invalid', code: 'SESSION_EXPIRED' }, 401, clearIfCookie),
+      };
+    }
     const [headerB64, payloadB64, sigB64] = parts;
 
     try {
@@ -167,44 +248,116 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       );
 
       const isValid = await crypto.subtle.verify('HMAC', key, sigBytes, data);
-      if (!isValid) return null;
+      if (!isValid) {
+        return {
+          user: null,
+          source,
+          errorResponse: jsonResponse({ error: 'Session expired or token invalid', code: 'SESSION_EXPIRED' }, 401, clearIfCookie),
+        };
+      }
 
       const payload = JSON.parse(atob(payloadB64.replace(/-/g, '+').replace(/_/g, '/')));
-      if (payload.exp && payload.exp < Math.floor(Date.now() / 1000)) return null;
+      if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) {
+        return {
+          user: null,
+          source,
+          errorResponse: jsonResponse({ error: 'Your 24-hour session has expired. Please sign in again.', code: 'SESSION_EXPIRED' }, 401, clearIfCookie),
+        };
+      }
 
-      try {
-        const dbUser = await env.DB.prepare('SELECT is_active, token_version, role, drive_id FROM users WHERE id = ?').bind(payload.sub).first<any>();
-        if (dbUser) {
-          if (dbUser.is_active === 0) return null;
-          const dbVersion = Number(dbUser.token_version || 1);
-          const tokenVersion = Number(payload.tokenVersion || 1);
-          if (tokenVersion < dbVersion) return null;
+      const dbUser = await env.DB.prepare('SELECT is_active, token_version, role, drive_id FROM users WHERE id = ?').bind(payload.sub).first<any>();
+      if (!dbUser) {
+        return {
+          user: null,
+          source,
+          errorResponse: jsonResponse(
+            { error: 'Your session has ended because this account or drive archive has been removed.', code: 'ACCOUNT_DELETED' },
+            401,
+            clearIfCookie
+          ),
+        };
+      }
+      if (dbUser.is_active === 0) {
+        return {
+          user: null,
+          source,
+          errorResponse: jsonResponse(
+            { error: 'Your session has ended because this drive has been marked as completed or cancelled.', code: 'ACCOUNT_DEACTIVATED' },
+            401,
+            clearIfCookie
+          ),
+        };
+      }
+      const dbVersion = Number(dbUser.token_version || 1);
+      const tokenVersion = Number(payload.tokenVersion || 1);
+      if (tokenVersion < dbVersion) {
+        return {
+          user: null,
+          source,
+          errorResponse: jsonResponse(
+            { error: 'Your session has ended because this drive was updated or your password changed. Please sign in again.', code: 'SESSION_REVOKED' },
+            401,
+            clearIfCookie
+          ),
+        };
+      }
+
+      const checkRole = payload.role || dbUser.role;
+      const checkDriveId = payload.driveId || dbUser.drive_id;
+      if ((checkRole === 'HR' || checkRole === 'COORDINATOR') && checkDriveId) {
+        const drive = await env.DB.prepare('SELECT status FROM drives WHERE id = ?').bind(checkDriveId).first<any>();
+        if (!drive) {
+          return {
+            user: null,
+            source,
+            errorResponse: jsonResponse(
+              { error: 'Your session has ended because this drive archive has been deleted.', code: 'ACCOUNT_DELETED' },
+              401,
+              clearIfCookie
+            ),
+          };
         }
-
-        const checkRole = payload.role || dbUser?.role;
-        const checkDriveId = payload.driveId || dbUser?.drive_id;
-        if ((checkRole === 'HR' || checkRole === 'COORDINATOR') && checkDriveId) {
-          const drive = await env.DB.prepare('SELECT status FROM drives WHERE id = ?').bind(checkDriveId).first<any>();
-          if (drive && (drive.status === 'COMPLETED' || drive.status === 'CANCELLED')) {
-            return null;
-          }
+        if (drive.status === 'COMPLETED' || drive.status === 'CANCELLED') {
+          return {
+            user: null,
+            source,
+            errorResponse: jsonResponse(
+              {
+                error: `Your session has ended because this drive has been marked as ${drive.status.toLowerCase()}. Access for HR and Coordinators is deactivated.`,
+                code: 'DRIVE_DEACTIVATED',
+                driveStatus: drive.status,
+              },
+              401,
+              clearIfCookie
+            ),
+          };
         }
-      } catch {}
+      }
 
-      return payload;
+      return { user: payload, source };
     } catch {
-      return null;
+      return {
+        user: null,
+        source,
+        errorResponse: jsonResponse({ error: 'Session expired or token invalid', code: 'SESSION_EXPIRED' }, 401, clearIfCookie),
+      };
     }
   };
 
+  const getAuthUser = async (): Promise<any | null> => {
+    const status = await getAuthStatus();
+    return status.user;
+  };
+
   const requireAuth = async (allowedRoles?: string[], targetDriveId?: string): Promise<{ user: any; error?: Response }> => {
-    if (!secret) {
-      return { user: null, error: jsonResponse({ error: 'Server authentication configuration error: JWT_SECRET is not configured' }, 500) };
+    const status = await getAuthStatus();
+    if (!status.user) {
+      return { user: null, error: status.errorResponse || jsonResponse({ error: 'Unauthorized' }, 401) };
     }
-    const user = await getAuthUser();
-    if (!user) {
-      return { user: null, error: jsonResponse({ error: 'Unauthorized: Authentication token is missing or invalid' }, 401) };
+    if (!isCookieCsrfSafe(status.source)) {
+      return { user: null, error: jsonResponse({ error: 'Cross-site request rejected' }, 403) };
     }
+    const user = status.user;
     if (allowedRoles && !allowedRoles.includes(user.role)) {
       return { user: null, error: jsonResponse({ error: `Forbidden: Role ${user.role} is not permitted for this operation` }, 403) };
     }
@@ -598,7 +751,9 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         }
       }
 
-      // Create JWT
+      // Create strict 24-hour JWT + HttpOnly persistent session cookie
+      const iat = Math.floor(Date.now() / 1000);
+      const exp = iat + SESSION_TTL_SECONDS;
       const header = btoa(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
       const payloadObj = {
         sub: user.id,
@@ -608,8 +763,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         companyName: user.company_name,
         fullName: user.full_name,
         tokenVersion: Number(user.token_version || 1),
-        iat: Math.floor(Date.now() / 1000),
-        exp: Math.floor(Date.now() / 1000) + 86400 * 7,
+        iat,
+        exp,
       };
       const payload = btoa(JSON.stringify(payloadObj)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
       const enc = new TextEncoder();
@@ -618,14 +773,62 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const signature = btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
       const token = `${header}.${payload}.${signature}`;
 
-      return jsonResponse({ token, user: payloadObj });
+      return jsonResponse(
+        {
+          token,
+          expiresInSeconds: SESSION_TTL_SECONDS,
+          expiresAt: exp * 1000,
+          user: {
+            id: user.id,
+            username: user.username,
+            role: user.role,
+            driveId: user.drive_id,
+            companyName: user.company_name,
+            fullName: user.full_name,
+            isActive: true,
+            iat,
+            exp,
+          },
+        },
+        200,
+        { 'Set-Cookie': buildSessionCookieHeader(token), 'Cache-Control': 'no-store, private' }
+      );
+    }
+
+    // Auth logout: POST /api/auth/logout
+    if (path === '/api/auth/logout' && method === 'POST') {
+      return jsonResponse(
+        { success: true },
+        200,
+        { 'Set-Cookie': buildClearSessionCookieHeader(), 'Cache-Control': 'no-store, private' }
+      );
     }
 
     // Auth check: /api/auth/me
     if (path === '/api/auth/me' && method === 'GET') {
-      const user = await getAuthUser();
-      if (!user) return jsonResponse({ error: 'Unauthorized' }, 401);
-      return jsonResponse({ user });
+      const status = await getAuthStatus();
+      if (!status.user) {
+        return status.errorResponse || jsonResponse({ error: 'Unauthorized' }, 401);
+      }
+      const u = status.user;
+      return jsonResponse(
+        {
+          expiresAt: u.exp * 1000,
+          user: {
+            id: u.sub,
+            username: u.username,
+            role: u.role,
+            driveId: u.driveId || undefined,
+            companyName: u.companyName || undefined,
+            fullName: u.fullName,
+            isActive: true,
+            iat: u.iat,
+            exp: u.exp,
+          },
+        },
+        200,
+        { 'Cache-Control': 'no-store, private' }
+      );
     }
 
     // POST /api/auth/change-password (TPO Only)
@@ -701,10 +904,14 @@ export const onRequest: PagesFunction<Env> = async (context) => {
          VALUES (?, ?, ?, ?, ?, 'SUCCESS', datetime('now'))`
       ).bind(logId, user.id, user.username, ip, userAgent).run();
 
-      return jsonResponse({
-        success: true,
-        message: 'Password changed successfully. All active sessions have been invalidated. Please sign in again with your new credentials.',
-      });
+      return jsonResponse(
+        {
+          success: true,
+          message: 'Password changed successfully. All active sessions have been invalidated. Please sign in again with your new credentials.',
+        },
+        200,
+        { 'Set-Cookie': buildClearSessionCookieHeader(), 'Cache-Control': 'no-store, private' }
+      );
     }
 
     // GET /api/security/logs (TPO Only)

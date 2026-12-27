@@ -2,27 +2,55 @@ import { Student, Drive, DriveRound, Application, Batch, BatchStudent, Placement
 
 const API_BASE = '/api';
 
-function getAuthHeaders(): HeadersInit {
-  const token = sessionStorage.getItem('iron_auth_token');
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
+const SESSION_END_CODES = new Set([
+  'ACCOUNT_DEACTIVATED',
+  'ACCOUNT_DELETED',
+  'SESSION_REVOKED',
+  'DRIVE_DEACTIVATED',
+  'SESSION_EXPIRED',
+]);
+
+const REVOKED_ONLY_CODES = new Set([
+  'ACCOUNT_DEACTIVATED',
+  'ACCOUNT_DELETED',
+  'SESSION_REVOKED',
+  'DRIVE_DEACTIVATED',
+]);
+
+function clearLegacyBrowserSession() {
+  try {
+    sessionStorage.removeItem('iron_auth_token');
+    sessionStorage.removeItem('iron_active_user');
+    localStorage.removeItem('iron_auth_token');
+    localStorage.removeItem('iron_active_user');
+  } catch {
+    // ignore storage errors
   }
-  return headers;
 }
 
-async function request<T>(endpoint: string, options: RequestInit = {}, retries = 0): Promise<T> {
+function getAuthHeaders(): HeadersInit {
+  return {
+    'Content-Type': 'application/json',
+    'X-Requested-With': 'IRON',
+  };
+}
+
+interface RequestOptions extends RequestInit {
+  silentAuthCheck?: boolean;
+}
+
+async function request<T>(endpoint: string, options: RequestOptions = {}, retries = 0): Promise<T> {
+  const { silentAuthCheck = false, ...fetchOptions } = options;
   const headers = {
     ...getAuthHeaders(),
-    ...(options.headers || {}),
+    ...(fetchOptions.headers || {}),
   };
 
   try {
     const response = await fetch(`${API_BASE}${endpoint}`, {
-      ...options,
+      ...fetchOptions,
       headers,
+      credentials: 'include',
     });
 
     // If server is transiently overloaded or recovering (502/503/504/429) and we have retries left
@@ -36,21 +64,28 @@ async function request<T>(endpoint: string, options: RequestInit = {}, retries =
 
     const data = await response.json();
     if (!response.ok) {
-      if (
+      const code = String(data.code || '');
+      const isRevokedMessage =
+        data.error?.toLowerCase().includes('session has ended') ||
+        data.error?.toLowerCase().includes('completed or cancelled') ||
+        data.error?.toLowerCase().includes('deactivated');
+      const shouldDispatchExpiry =
         (response.status === 401 || response.status === 403) &&
-        (data.code === 'ACCOUNT_DEACTIVATED' ||
-          data.code === 'SESSION_REVOKED' ||
-          data.code === 'DRIVE_DEACTIVATED' ||
-          data.error?.toLowerCase().includes('session has ended') ||
-          data.error?.toLowerCase().includes('completed or cancelled') ||
-          data.error?.toLowerCase().includes('deactivated'))
-      ) {
-        // Clear active session immediately
-        sessionStorage.removeItem('iron_auth_token');
-        sessionStorage.removeItem('iron_active_user');
+        (silentAuthCheck
+          ? REVOKED_ONLY_CODES.has(code)
+          : SESSION_END_CODES.has(code) || isRevokedMessage);
+
+      if (shouldDispatchExpiry) {
+        clearLegacyBrowserSession();
         window.dispatchEvent(
           new CustomEvent('iron:session-expired', {
-            detail: { message: data.error || 'Your session has ended because this drive has been marked as completed or cancelled.' },
+            detail: {
+              message:
+                data.error ||
+                (code === 'SESSION_EXPIRED'
+                  ? 'Your 24-hour session has expired. Please sign in again.'
+                  : 'Your session has ended because this drive has been marked as completed or cancelled.'),
+            },
           })
         );
       }
@@ -69,26 +104,35 @@ async function request<T>(endpoint: string, options: RequestInit = {}, retries =
 }
 
 export const api = {
-  // Authentication
+  // Authentication (24-hour HttpOnly cookie session)
   auth: {
-    async login(username: string, password: string): Promise<{ token: string; user: User }> {
-      const res = await request<{ token: string; user: User }>('/auth/login', {
+    async login(username: string, password: string): Promise<{ token: string; expiresInSeconds?: number; expiresAt?: number; user: User }> {
+      const res = await request<{ token: string; expiresInSeconds?: number; expiresAt?: number; user: User }>('/auth/login', {
         method: 'POST',
         body: JSON.stringify({ username, password }),
       });
-      sessionStorage.setItem('iron_auth_token', res.token);
-      sessionStorage.setItem('iron_active_user', JSON.stringify(res.user));
+      clearLegacyBrowserSession();
       api.sync.reset();
       return res;
     },
 
-    async getMe(): Promise<{ user: User }> {
-      return request<{ user: User }>('/auth/me');
+    async getMe(silent = false): Promise<{ user: User; expiresAt?: number }> {
+      return request<{ user: User; expiresAt?: number }>('/auth/me', {
+        silentAuthCheck: silent,
+      });
     },
 
-    logout() {
-      sessionStorage.removeItem('iron_auth_token');
-      sessionStorage.removeItem('iron_active_user');
+    async logout(): Promise<void> {
+      clearLegacyBrowserSession();
+      try {
+        await fetch(`${API_BASE}/auth/logout`, {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          credentials: 'include',
+        });
+      } catch {
+        // Proceed with local state cleanup even if offline
+      }
       api.sync.reset();
     },
   },
@@ -362,7 +406,7 @@ export const api = {
             headers['If-None-Match'] = this.lastEtag;
           }
 
-          const res = await fetch(`${API_BASE}/sync${query}`, { headers });
+          const res = await fetch(`${API_BASE}/sync${query}`, { headers, credentials: 'include' });
           if (res.status === 304) {
             this.lastStatus = 'not_modified';
             return null;

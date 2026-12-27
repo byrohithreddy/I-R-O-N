@@ -22,29 +22,9 @@ import { HrEvaluationView } from './components/hr/HrEvaluationView';
 const FOCUS_SYNC_MIN_INTERVAL_MS = 15_000;
 
 export default function App() {
-  const [currentUser, setCurrentUser] = useState<User | null>(() => {
-    try {
-      const saved = sessionStorage.getItem('iron_active_user');
-      return saved ? JSON.parse(saved) : null;
-    } catch {
-      return null;
-    }
-  });
-
-  const [currentView, setCurrentView] = useState<string>(() => {
-    try {
-      const savedUser = sessionStorage.getItem('iron_active_user');
-      if (savedUser) {
-        const u: User = JSON.parse(savedUser);
-        if (u.role === 'TPO') return 'tpo-dashboard';
-        if (u.role === 'COORDINATOR') return 'coordinator-dashboard';
-        if (u.role === 'HR') return 'hr-dashboard';
-      }
-      return 'public-drives';
-    } catch {
-      return 'public-drives';
-    }
-  });
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [isRestoringSession, setIsRestoringSession] = useState<boolean>(true);
+  const [currentView, setCurrentView] = useState<string>('public-drives');
 
   const [selectedAnalyticsDriveId, setSelectedAnalyticsDriveId] = useState<string | undefined>();
   const [isLoginOpen, setIsLoginOpen] = useState(false);
@@ -94,13 +74,45 @@ export default function App() {
       }, delayMs);
     };
 
-    // Initial sync on mount
-    ironStorage
-      .syncWithBackend()
-      .catch(() => {})
-      .finally(() => {
-        scheduleNextSync();
-      });
+    // Restore persistent 24-hour session from HttpOnly server cookie before first sync
+    const restoreSessionAndSync = async () => {
+      try {
+        sessionStorage.removeItem('iron_auth_token');
+        sessionStorage.removeItem('iron_active_user');
+      } catch {
+        // ignore storage errors
+      }
+      try {
+        const res = await api.auth.getMe(true);
+        if (!cancelled && res?.user) {
+          setCurrentUser(res.user);
+          if (res.user.role === 'TPO') {
+            setCurrentView('tpo-dashboard');
+          } else if (res.user.role === 'COORDINATOR') {
+            setCurrentView('coordinator-dashboard');
+          } else if (res.user.role === 'HR') {
+            setCurrentView('hr-dashboard');
+          }
+          api.sync.reset();
+        }
+      } catch {
+        // No active valid session (or revoked/expired handled by event listener)
+      } finally {
+        if (!cancelled) {
+          setIsRestoringSession(false);
+        }
+      }
+      if (!cancelled) {
+        ironStorage
+          .syncWithBackend()
+          .catch(() => {})
+          .finally(() => {
+            scheduleNextSync();
+          });
+      }
+    };
+
+    restoreSessionAndSync();
 
     // Throttled sync when returning to tab or focusing window
     const handleFocusOrVisible = () => {
@@ -147,10 +159,29 @@ export default function App() {
     };
   }, []);
 
+  // Enforce strict 24-hour client expiry timer synchronized to server-issued exp claim
+  useEffect(() => {
+    if (!currentUser?.exp) return;
+    const msRemaining = currentUser.exp * 1000 - Date.now();
+    const expireNow = () => {
+      void api.auth.logout();
+      ironStorage.resetSyncState();
+      setCurrentUser(null);
+      setCurrentView('public-drives');
+      setSessionNotice('Your 24-hour session has expired. Please sign in again.');
+      setIsLoginOpen(true);
+    };
+    if (msRemaining <= 0) {
+      expireNow();
+      return;
+    }
+    const timer = setTimeout(expireNow, Math.min(msRemaining, 2_147_483_647));
+    return () => clearTimeout(timer);
+  }, [currentUser?.exp]);
+
   const handleLoginSuccess = (user: User) => {
     ironStorage.resetSyncState();
     setCurrentUser(user);
-    sessionStorage.setItem('iron_active_user', JSON.stringify(user));
     if (user.role === 'TPO') {
       setCurrentView('tpo-dashboard');
     } else if (user.role === 'COORDINATOR') {
@@ -162,11 +193,9 @@ export default function App() {
   };
 
   const handleLogout = () => {
-    api.auth.logout();
+    void api.auth.logout();
     ironStorage.resetSyncState();
     setCurrentUser(null);
-    sessionStorage.removeItem('iron_active_user');
-    sessionStorage.removeItem('iron_auth_token');
     setCurrentView('public-drives');
     ironStorage.syncWithBackend().catch(() => {});
   };
@@ -187,6 +216,17 @@ export default function App() {
     : currentUser?.role === 'HR'
     ? 'pb-8'
     : 'pb-24 md:pb-8';
+
+  if (isRestoringSession) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[var(--color-page)]">
+        <div className="flex flex-col items-center gap-3 text-[var(--color-text-secondary)]">
+          <img src={iconSrc} alt="IRON Logo" className="h-9 w-9 animate-pulse" />
+          <span className="text-xs font-medium tracking-wide">Restoring session...</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-[var(--color-page)] font-sans text-[var(--color-text-primary)]">

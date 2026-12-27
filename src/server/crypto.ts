@@ -100,7 +100,9 @@ export interface JwtPayload {
   exp: number;
 }
 
-export async function signJwt(payload: Omit<JwtPayload, 'iat' | 'exp'>, expiresInSeconds = 86400 * 7): Promise<string> {
+export const SESSION_TTL_SECONDS = 86400; // Strict 24-hour login session
+
+export async function signJwt(payload: Omit<JwtPayload, 'iat' | 'exp'>, expiresInSeconds = SESSION_TTL_SECONDS): Promise<string> {
   const header = { alg: 'HS256', typ: 'JWT' };
   const now = Math.floor(Date.now() / 1000);
   const fullPayload: JwtPayload = {

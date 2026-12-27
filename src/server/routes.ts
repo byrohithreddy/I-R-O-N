@@ -1,6 +1,6 @@
 import express, { Request, Response, NextFunction } from 'express';
 import { getDatabase, IronDatabase } from './db';
-import { verifyPassword, signJwt, verifyJwt, JwtPayload, generateSalt, hashPassword } from './crypto';
+import { verifyPassword, signJwt, verifyJwt, JwtPayload, generateSalt, hashPassword, SESSION_TTL_SECONDS } from './crypto';
 import { addCalendarMonths, calculateIstApplicationDeadline, getIstCalendarDate } from '../utils/date';
 import { BRANCH_DEPARTMENT_MAP } from '../types';
 import { generateRecruiterCredentials } from '../utils/credentials';
@@ -49,61 +49,178 @@ export interface AuthenticatedRequest extends Request {
   user?: JwtPayload;
 }
 
-export async function authMiddleware(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+const SESSION_COOKIE_NAME = 'iron_session';
+
+function parseCookieValue(cookieHeader: string | undefined, name: string): string | null {
+  if (!cookieHeader) return null;
+  const parts = cookieHeader.split(';');
+  for (const part of parts) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    if (key === name) {
+      return decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return null;
+}
+
+function extractRequestToken(req: Request): { token: string | null; source: 'bearer' | 'cookie' | null } {
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
-    return res.status(401).json({ error: 'Authorization header missing or invalid' });
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const bearer = authHeader.slice(7).trim();
+    if (bearer) return { token: bearer, source: 'bearer' };
+  }
+  const cookieToken = parseCookieValue(req.headers.cookie, SESSION_COOKIE_NAME);
+  if (cookieToken) {
+    return { token: cookieToken, source: 'cookie' };
+  }
+  return { token: null, source: null };
+}
+
+function isCookieCsrfSafe(req: Request, source: 'bearer' | 'cookie' | null): boolean {
+  if (source !== 'cookie') return true;
+  if (['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase())) return true;
+  if (req.headers['x-requested-with']) return true;
+  const origin = req.headers.origin;
+  const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  if (origin && rawHost) {
+    try {
+      return new URL(origin).host.toLowerCase() === rawHost.toLowerCase();
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+function setSessionCookie(res: Response, token: string): void {
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${SESSION_TTL_SECONDS}; HttpOnly; Secure; SameSite=None; Partitioned`
+  );
+}
+
+function clearSessionCookie(res: Response): void {
+  res.setHeader(
+    'Set-Cookie',
+    `${SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=None; Partitioned`
+  );
+}
+
+async function verifyActiveSession(
+  req: Request,
+  db: IronDatabase
+): Promise<{
+  user: JwtPayload | null;
+  source: 'bearer' | 'cookie' | null;
+  status?: number;
+  error?: string;
+  code?: string;
+  driveStatus?: string;
+}> {
+  const { token, source } = extractRequestToken(req);
+  if (!token) {
+    return { user: null, source: null, status: 401, error: 'Authentication required' };
   }
 
-  const token = authHeader.split(' ')[1];
   const payload = await verifyJwt(token);
   if (!payload) {
-    return res.status(401).json({ error: 'Session expired or token invalid' });
+    return {
+      user: null,
+      source,
+      status: 401,
+      error: 'Your 24-hour session has expired. Please sign in again.',
+      code: 'SESSION_EXPIRED',
+    };
   }
 
-  // Token version verification to enforce immediate invalidation of old sessions upon password change
-  try {
-    const db = getDatabase();
-    const dbUser = await db
-      .prepare('SELECT id, is_active, token_version FROM users WHERE id = ?')
-      .bind(payload.sub)
-      .first<any>();
+  const dbUser = await db
+    .prepare('SELECT id, is_active, token_version, role, drive_id FROM users WHERE id = ?')
+    .bind(payload.sub)
+    .first<any>();
 
-    if (dbUser) {
-      if (dbUser.is_active === 0) {
-        return res.status(401).json({
-          error: 'Your session has ended because this drive has been marked as completed or cancelled.',
-          code: 'ACCOUNT_DEACTIVATED',
-        });
-      }
-      const dbVersion = Number(dbUser.token_version || 1);
-      const tokenVersion = Number(payload.tokenVersion || 1);
-      if (tokenVersion < dbVersion) {
-        return res.status(401).json({
-          error: 'Your session has ended because this drive has been marked as completed or cancelled. Please sign in again.',
-          code: 'SESSION_REVOKED',
-        });
-      }
-    }
-
-    // Direct drive status check for active HR/Coordinator sessions
-    const checkRole = payload.role || dbUser?.role;
-    const checkDriveId = payload.driveId || dbUser?.drive_id;
-    if ((checkRole === 'HR' || checkRole === 'COORDINATOR') && checkDriveId) {
-      const drive = await db.prepare('SELECT status FROM drives WHERE id = ?').bind(checkDriveId).first<any>();
-      if (drive && (drive.status === 'COMPLETED' || drive.status === 'CANCELLED')) {
-        return res.status(401).json({
-          error: `Your session has ended because this drive has been marked as ${drive.status.toLowerCase()}. Access for HR and Coordinators is deactivated.`,
-          code: 'DRIVE_DEACTIVATED',
-          driveStatus: drive.status,
-        });
-      }
-    }
-  } catch (err) {
-    // Proceed if check fails gracefully during table migrations
+  // If the account was deleted (e.g., drive archive purged), immediately reject active sessions
+  if (!dbUser) {
+    return {
+      user: null,
+      source,
+      status: 401,
+      error: 'Your session has ended because this account or drive archive has been removed.',
+      code: 'ACCOUNT_DELETED',
+    };
   }
 
-  req.user = payload;
+  if (dbUser.is_active === 0) {
+    return {
+      user: null,
+      source,
+      status: 401,
+      error: 'Your session has ended because this drive has been marked as completed or cancelled.',
+      code: 'ACCOUNT_DEACTIVATED',
+    };
+  }
+
+  const dbVersion = Number(dbUser.token_version || 1);
+  const tokenVersion = Number(payload.tokenVersion || 1);
+  if (tokenVersion < dbVersion) {
+    return {
+      user: null,
+      source,
+      status: 401,
+      error: 'Your session has ended because this drive was updated or your password changed. Please sign in again.',
+      code: 'SESSION_REVOKED',
+    };
+  }
+
+  // Direct drive status check for active HR/Coordinator sessions
+  const checkRole = payload.role || dbUser.role;
+  const checkDriveId = payload.driveId || dbUser.drive_id;
+  if ((checkRole === 'HR' || checkRole === 'COORDINATOR') && checkDriveId) {
+    const drive = await db.prepare('SELECT status FROM drives WHERE id = ?').bind(checkDriveId).first<any>();
+    if (!drive) {
+      return {
+        user: null,
+        source,
+        status: 401,
+        error: 'Your session has ended because this drive archive has been deleted.',
+        code: 'ACCOUNT_DELETED',
+      };
+    }
+    if (drive.status === 'COMPLETED' || drive.status === 'CANCELLED') {
+      return {
+        user: null,
+        source,
+        status: 401,
+        error: `Your session has ended because this drive has been marked as ${drive.status.toLowerCase()}. Access for HR and Coordinators is deactivated.`,
+        code: 'DRIVE_DEACTIVATED',
+        driveStatus: drive.status,
+      };
+    }
+  }
+
+  return { user: payload, source };
+}
+
+export async function authMiddleware(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  const db = getDatabase();
+  const check = await verifyActiveSession(req, db);
+
+  if (!check.user) {
+    if (check.source === 'cookie') {
+      clearSessionCookie(res);
+    }
+    const body: Record<string, any> = { error: check.error || 'Session expired or token invalid' };
+    if (check.code) body.code = check.code;
+    if (check.driveStatus) body.driveStatus = check.driveStatus;
+    return res.status(check.status || 401).json(body);
+  }
+
+  if (!isCookieCsrfSafe(req, check.source)) {
+    return res.status(403).json({ error: 'Cross-site request rejected' });
+  }
+
+  req.user = check.user;
   next();
 }
 
@@ -279,18 +396,27 @@ apiRouter.post('/auth/login', async (req: Request, res: Response) => {
     }
 
     const userTokenVersion = Number(user.token_version || 1);
-    const token = await signJwt({
-      sub: user.id,
-      username: user.username,
-      role: user.role,
-      driveId: user.drive_id || undefined,
-      companyName: user.company_name || undefined,
-      fullName: user.full_name,
-      tokenVersion: userTokenVersion,
-    });
+    const token = await signJwt(
+      {
+        sub: user.id,
+        username: user.username,
+        role: user.role,
+        driveId: user.drive_id || undefined,
+        companyName: user.company_name || undefined,
+        fullName: user.full_name,
+        tokenVersion: userTokenVersion,
+      },
+      SESSION_TTL_SECONDS
+    );
+
+    const iat = Math.floor(Date.now() / 1000);
+    const exp = iat + SESSION_TTL_SECONDS;
+    setSessionCookie(res, token);
 
     res.json({
       token,
+      expiresInSeconds: SESSION_TTL_SECONDS,
+      expiresAt: exp * 1000,
       user: {
         id: user.id,
         username: user.username,
@@ -298,6 +424,9 @@ apiRouter.post('/auth/login', async (req: Request, res: Response) => {
         driveId: user.drive_id,
         companyName: user.company_name,
         fullName: user.full_name,
+        isActive: true,
+        iat,
+        exp,
       },
     });
   } catch (err: any) {
@@ -306,9 +435,30 @@ apiRouter.post('/auth/login', async (req: Request, res: Response) => {
   }
 });
 
+// POST /api/auth/logout
+apiRouter.post('/auth/logout', (_req: Request, res: Response) => {
+  clearSessionCookie(res);
+  res.json({ success: true });
+});
+
 // GET /api/auth/me
 apiRouter.get('/auth/me', authMiddleware, async (req: AuthenticatedRequest, res: Response) => {
-  res.json({ user: req.user });
+  const payload = req.user!;
+  res.setHeader('Cache-Control', 'no-store, private');
+  res.json({
+    expiresAt: payload.exp * 1000,
+    user: {
+      id: payload.sub,
+      username: payload.username,
+      role: payload.role,
+      driveId: payload.driveId || undefined,
+      companyName: payload.companyName || undefined,
+      fullName: payload.fullName,
+      isActive: true,
+      iat: payload.iat,
+      exp: payload.exp,
+    },
+  });
 });
 
 // POST /api/auth/change-password - Change TPO Admin Password and Invalidate Sessions
@@ -398,6 +548,7 @@ apiRouter.post('/auth/change-password', authMiddleware, roleMiddleware(['TPO']),
       .bind(logId, user.id, user.username, clientIp, clientUserAgent)
       .run();
 
+    clearSessionCookie(res);
     res.json({
       success: true,
       message: 'Password changed successfully. All active sessions have been invalidated. Please sign in again with your new password.',
@@ -428,12 +579,7 @@ apiRouter.get('/security/logs', authMiddleware, roleMiddleware(['TPO']), async (
 apiRouter.get('/sync', async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
-    const authHeader = req.headers.authorization;
-    let currentUser: JwtPayload | null = null;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      currentUser = await verifyJwt(token);
-    }
+    const { user: currentUser } = await verifyActiveSession(req, db);
     const isTpo = currentUser?.role === 'TPO';
     const isStaff = Boolean(currentUser && ['TPO', 'COORDINATOR', 'HR'].includes(currentUser.role));
     const staffDriveId = !isTpo && isStaff ? currentUser?.driveId : null;
@@ -1039,12 +1185,7 @@ apiRouter.post('/students/bulk-import', authMiddleware, roleMiddleware(['TPO']),
 apiRouter.get('/drives', async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
-    const authHeader = req.headers.authorization;
-    let currentUser: JwtPayload | null = null;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      currentUser = await verifyJwt(token);
-    }
+    const { user: currentUser } = await verifyActiveSession(req, db);
     const isTpo = currentUser?.role === 'TPO';
 
     const { results } = await db
@@ -1114,12 +1255,7 @@ apiRouter.get('/drives', async (req: Request, res: Response) => {
 apiRouter.get('/drives/:id', async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
-    const authHeader = req.headers.authorization;
-    let currentUser: JwtPayload | null = null;
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const token = authHeader.split(' ')[1];
-      currentUser = await verifyJwt(token);
-    }
+    const { user: currentUser } = await verifyActiveSession(req, db);
     const isTpo = currentUser?.role === 'TPO';
 
     const d = await db
