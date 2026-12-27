@@ -68,23 +68,23 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
   return (
     <div className="space-y-6">
       {/* Top Header */}
-      <div className="border-b border-zinc-200 pb-4">
-        <h1 className="text-xl font-bold tracking-tight text-zinc-950">
+      <div className="border-b border-[#DDE3DA] pb-4">
+        <h1 className="text-xl font-bold tracking-tight text-[#395144]">
           6-Month Data Retention & Archival
         </h1>
-        <p className="text-xs text-zinc-500 mt-1">
+        <p className="text-xs text-[#525E54] mt-1">
           Enforces IRON compliance rules: Temporary drive operational records expire 6 months after drive completion.
           Download complete verified ZIP backups before initiating permanent drive deletion.
         </p>
       </div>
 
       {/* Policy Explanation Banner */}
-      <div className="p-4 bg-zinc-50 border border-zinc-200 rounded-lg text-xs space-y-1.5">
-        <div className="flex items-center gap-2 font-semibold text-zinc-950">
-          <ShieldCheck className="w-4 h-4 text-zinc-700" />
+      <div className="p-4 bg-[#F6F7F4] border border-[#DDE3DA] rounded-lg text-xs space-y-1.5">
+        <div className="flex items-center gap-2 font-semibold text-[#395144]">
+          <ShieldCheck className="w-4 h-4 text-[#3E4A40]" />
           <span>Core IRON Data Separation Guarantee (Rule 4, 30, 31, 32)</span>
         </div>
-        <p className="text-zinc-600 leading-relaxed">
+        <p className="text-[#525E54] leading-relaxed">
           1. <strong>Student Master DB</strong> is permanent and is never deleted when a drive expires.<br />
           2. <strong>Drive-Specific Data</strong> (applications, rounds, batches, evaluations) must be archived after 6 months.<br />
           3. Complete download of verified multi-CSV ZIP archive is required prior to database purge.
@@ -99,9 +99,9 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
       )}
 
       {/* Retention Status Table */}
-      <div className="border border-zinc-200 bg-white rounded-lg overflow-x-auto">
+      <div className="border border-[#DDE3DA] bg-white rounded-lg overflow-x-auto">
           <table className="w-full text-left text-xs min-w-[800px]">
-          <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-600 font-semibold uppercase tracking-wider text-[11px]">
+          <thead className="bg-[#F6F7F4] border-b border-[#DDE3DA] text-[#525E54] font-semibold uppercase tracking-wider text-[11px]">
             <tr>
               <th className="py-2.5 px-4">Drive & Company</th>
               <th className="py-2.5 px-3">Drive Date</th>
@@ -111,7 +111,7 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
               <th className="py-2.5 px-3 text-right">Actions</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-zinc-200">
+          <tbody className="divide-y divide-[#DDE3DA]">
             {drives.map((d) => {
               const diffDays = getCalendarDayDifference(getIstCalendarDate(), d.retentionExpiresAt.split('T')[0]);
               const isExpired = diffDays <= 0;
@@ -119,20 +119,20 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
               const isDownloaded = downloadedDrives.has(d.id);
 
               return (
-                <tr key={d.id} className="hover:bg-zinc-50/50">
+                <tr key={d.id} className="hover:bg-[#F6F7F4]">
                   <td className="py-3 px-4">
-                    <div className="font-semibold text-zinc-950">{d.companyName}</div>
-                    <div className="text-zinc-500 text-[11px]">{d.jobRole} · {d.package}</div>
+                    <div className="font-semibold text-[#395144]">{d.companyName}</div>
+                    <div className="text-[#525E54] text-[11px]">{d.jobRole} · {d.package}</div>
                   </td>
-                  <td className="py-3 px-3 font-mono text-zinc-700">{d.driveDate}</td>
-                  <td className="py-3 px-3 font-mono text-zinc-700">{d.retentionExpiresAt.split('T')[0]}</td>
+                  <td className="py-3 px-3 font-mono text-[#3E4A40]">{d.driveDate}</td>
+                  <td className="py-3 px-3 font-mono text-[#3E4A40]">{d.retentionExpiresAt.split('T')[0]}</td>
                   <td className="py-3 px-3 font-mono">
                     {isExpired ? (
                       <span className="text-rose-700 font-bold">0 Days (Expired)</span>
                     ) : isWarning ? (
-                      <span className="text-amber-700 font-bold">{diffDays} Days Remaining</span>
+                      <span className="text-[#765B30] font-bold">{diffDays} Days Remaining</span>
                     ) : (
-                      <span className="text-zinc-700">{diffDays} Days</span>
+                      <span className="text-[#3E4A40]">{diffDays} Days</span>
                     )}
                   </td>
                   <td className="py-3 px-3">
@@ -142,8 +142,8 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
                         Downloaded
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-zinc-600 bg-zinc-100 px-2 py-0.5 rounded border border-zinc-200">
-                        <Clock className="w-3.5 h-3.5 text-zinc-400" />
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#525E54] bg-[#EEF1EC] px-2 py-0.5 rounded border border-[#DDE3DA]">
+                        <Clock className="w-3.5 h-3.5 text-[#6B776D]" />
                         Pending Archive
                       </span>
                     )}
@@ -153,7 +153,7 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
                       type="button"
                       disabled={isGenerating === d.id}
                       onClick={() => handleDownloadArchive(d)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-zinc-800 bg-white border border-zinc-300 hover:bg-zinc-50 rounded transition-colors"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#1F2B24] bg-white border border-[#CBD4C7] hover:bg-[#F6F7F4] rounded transition-colors"
                       title="Download complete ZIP archive"
                     >
                       <Download className="w-3.5 h-3.5" />

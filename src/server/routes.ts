@@ -5,20 +5,41 @@ import { addCalendarMonths, calculateIstApplicationDeadline, getIstCalendarDate 
 import { BRANCH_DEPARTMENT_MAP } from '../types';
 import { generateRecruiterCredentials } from '../utils/credentials';
 
-// In-memory sliding-window rate limiter for student lookup (SEC-05): Max 3 requests per 1 minute
-const lookupRateLimits = new Map<string, number[]>();
-function checkLookupRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const windowMs = 60 * 1000;
-  const maxRequests = 3;
-  const timestamps = (lookupRateLimits.get(ip) || []).filter((t) => now - t < windowMs);
-  if (timestamps.length >= maxRequests) {
-    lookupRateLimits.set(ip, timestamps);
-    return false;
+import {
+  chunkArray,
+  checkCampusLookupRateLimit,
+  SCOPE_PUBLIC,
+  SCOPE_STUDENTS,
+  SCOPE_TPO,
+  driveScope,
+  BUMP_SCOPE_SQL,
+  uniqueScopes,
+  buildScopedEtag,
+  normalizeGender,
+  normalizeEligibleGender,
+  isGenderEligible,
+} from '../utils/serverHelpers';
+
+async function readRevisions(db: IronDatabase, scopeKeys: string[]): Promise<Record<string, number>> {
+  const revisions: Record<string, number> = {};
+  if (scopeKeys.length === 0) return revisions;
+  try {
+    const placeholders = scopeKeys.map(() => '?').join(',');
+    const { results } = await db
+      .prepare(`SELECT scope_key, revision FROM sync_revisions WHERE scope_key IN (${placeholders})`)
+      .bind(...scopeKeys)
+      .all<{ scope_key: string; revision: number }>();
+    for (const row of results || []) {
+      revisions[row.scope_key] = Number(row.revision);
+    }
+  } catch {
+    // Graceful fallback if sync_revisions table is not yet initialized
   }
-  timestamps.push(now);
-  lookupRateLimits.set(ip, timestamps);
-  return true;
+  return revisions;
+}
+
+function bumpScopeStatements(db: IronDatabase, scopes: Array<string | null | undefined>) {
+  return uniqueScopes(scopes).map((scopeKey) => db.prepare(BUMP_SCOPE_SQL).bind(scopeKey));
 }
 
 export const apiRouter = express.Router();
@@ -147,10 +168,10 @@ apiRouter.post('/auth/login', async (req: Request, res: Response) => {
           plain_pass: coordCred.plain_coordinator_password,
         };
 
-        // Self-heal/insert into users table
+        // Self-heal/insert into users table without resetting is_active or token_version
         await db
           .prepare(
-            `INSERT OR REPLACE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
+            `INSERT OR IGNORE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
           )
           .bind(user.id, user.username, user.password_hash, user.salt, user.role, user.drive_id, user.company_name, user.full_name)
@@ -184,10 +205,10 @@ apiRouter.post('/auth/login', async (req: Request, res: Response) => {
             plain_pass: hrCred.plain_hr_password,
           };
 
-          // Self-heal/insert into users table
+          // Self-heal/insert into users table without resetting is_active or token_version
           await db
             .prepare(
-              `INSERT OR REPLACE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
+              `INSERT OR IGNORE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
             )
             .bind(user.id, user.username, user.password_hash, user.salt, user.role, user.drive_id, user.company_name, user.full_name)
@@ -415,23 +436,31 @@ apiRouter.get('/sync', async (req: Request, res: Response) => {
     }
     const isTpo = currentUser?.role === 'TPO';
     const isStaff = Boolean(currentUser && ['TPO', 'COORDINATOR', 'HR'].includes(currentUser.role));
-
-    // The migration's triggers increment this revision for every sync-visible table mutation.
-    let revision: number | undefined;
-    try {
-      const probe = await db.prepare('SELECT revision FROM sync_revision WHERE id = 1').first<any>();
-      if (probe) revision = Number(probe.revision);
-    } catch {
-      // Until migration 0003 is applied, use uncached responses rather than failing synchronization.
-    }
     const staffDriveId = !isTpo && isStaff ? currentUser?.driveId : null;
-    const etag = Number.isFinite(revision)
-      ? `W/"sync_${isStaff ? (isTpo ? 'tpo' : `staff_${staffDriveId || 'nodrive'}`) : 'pub'}_${revision}"`
-      : `W/"sync_uncached_${isStaff ? (isTpo ? 'tpo' : `staff_${staffDriveId || 'nodrive'}`) : 'pub'}_${Date.now()}"`;
+    const includeStudents = req.query.includeStudents !== '0';
+
+    const scopeKeys = isTpo
+      ? [SCOPE_TPO]
+      : staffDriveId
+      ? [SCOPE_PUBLIC, driveScope(staffDriveId)]
+      : [SCOPE_PUBLIC];
+
+    const revisions = await readRevisions(db, scopeKeys);
+    const hasAllRevisions = scopeKeys.every((k) => Number.isFinite(revisions[k]));
+    const roleKey = isTpo ? 'tpo' : staffDriveId ? `staff_${staffDriveId}` : 'pub';
+    const etag = hasAllRevisions
+      ? buildScopedEtag(roleKey, revisions, scopeKeys)
+      : `W/"sync_uncached_${roleKey}_${Date.now()}"`;
+    const revisionsHeader = scopeKeys.map((k) => `${k}:${revisions[k] ?? 0}`).join(',');
 
     const ifNoneMatch = req.headers['if-none-match'];
     if (ifNoneMatch && ifNoneMatch === etag) {
-      return res.status(304).setHeader('ETag', etag).setHeader('Cache-Control', 'private, no-cache').end();
+      return res
+        .status(304)
+        .setHeader('ETag', etag)
+        .setHeader('X-Iron-Revisions', revisionsHeader)
+        .setHeader('Cache-Control', 'private, no-cache')
+        .end();
     }
 
     const [
@@ -446,9 +475,9 @@ apiRouter.get('/sync', async (req: Request, res: Response) => {
       roundResultsRes,
       placementsRes,
     ] = await Promise.all([
-      isTpo
-        ? db.prepare('SELECT * FROM students ORDER BY roll_number ASC LIMIT 3000').all<any>()
-        : staffDriveId
+      isTpo && includeStudents
+        ? db.prepare('SELECT * FROM students ORDER BY roll_number ASC').all<any>()
+        : staffDriveId && includeStudents
         ? db.prepare('SELECT DISTINCT s.* FROM students s JOIN applications a ON s.id = a.student_id WHERE a.drive_id = ? ORDER BY s.roll_number ASC').bind(staffDriveId).all<any>()
         : Promise.resolve({ results: [] }),
       isTpo
@@ -467,7 +496,7 @@ apiRouter.get('/sync', async (req: Request, res: Response) => {
         ? db.prepare('SELECT * FROM rounds ORDER BY round_number ASC').all<any>()
         : staffDriveId
         ? db.prepare('SELECT * FROM rounds WHERE drive_id = ? ORDER BY round_number ASC').bind(staffDriveId).all<any>()
-        : db.prepare('SELECT r.* FROM rounds r JOIN drives d ON r.drive_id = d.id WHERE d.status != \'DRAFT\' ORDER BY r.round_number ASC').all<any>(),
+        : db.prepare("SELECT r.* FROM rounds r JOIN drives d ON r.drive_id = d.id WHERE d.status != 'DRAFT' ORDER BY r.round_number ASC").all<any>(),
       isTpo
         ? db.prepare('SELECT * FROM applications ORDER BY applied_at DESC').all<any>()
         : staffDriveId
@@ -506,8 +535,10 @@ apiRouter.get('/sync', async (req: Request, res: Response) => {
     ]);
 
     res.setHeader('ETag', etag);
+    res.setHeader('X-Iron-Revisions', revisionsHeader);
     res.setHeader('Cache-Control', 'private, no-cache');
     return res.json({
+      revisions,
       students: studentsRes.results.map((s) => ({
         id: s.id,
         rollNumber: s.roll_number,
@@ -522,7 +553,7 @@ apiRouter.get('/sync', async (req: Request, res: Response) => {
         backlogCount: s.active_backlogs ?? 0,
         activeBacklogs: s.active_backlogs ?? 0,
         historyOfBacklogs: s.history_of_backlogs ?? 0,
-        gender: s.gender || 'Other',
+        gender: normalizeGender(s.gender),
         isActive: true,
         createdAt: s.created_at,
         updatedAt: s.updated_at,
@@ -557,6 +588,7 @@ apiRouter.get('/sync', async (req: Request, res: Response) => {
           minimumCgpa: d.minimum_cgpa,
           backlogRule: d.backlog_rule,
           eligibleBranches: branches,
+          eligibleGender: normalizeEligibleGender(d.eligible_gender),
           driveDate: d.drive_date,
           driveTime: d.drive_time,
           location: d.location,
@@ -668,64 +700,90 @@ apiRouter.get('/sync', async (req: Request, res: Response) => {
 // STUDENTS (STUDENT MASTER DB) ENDPOINTS
 // -------------------------------------------------------------
 
-// GET /api/students (Authorized Staff Only)
+// GET /api/students (Authorized Staff Only; supports optional pagination via ?paginated=1&page=1&limit=50)
 apiRouter.get('/students', authMiddleware, roleMiddleware(['TPO', 'COORDINATOR', 'HR']), async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
     const search = req.query.search ? String(req.query.search).trim() : '';
     const branch = req.query.branch ? String(req.query.branch).trim() : '';
+    const isPaginated = req.query.paginated === '1';
+    const page = Math.max(1, parseInt(String(req.query.page || '1'), 10) || 1);
+    const requestedLimit = parseInt(String(req.query.limit || (isPaginated ? '50' : '2000')), 10) || (isPaginated ? 50 : 2000);
+    const limit = Math.min(isPaginated ? 500 : 10000, Math.max(1, requestedLimit));
+    const offset = (page - 1) * limit;
 
-    let sql = 'SELECT * FROM students WHERE 1=1';
+    let whereSql = ' WHERE 1=1';
     const params: any[] = [];
 
     if (search) {
-      sql += ' AND (roll_number LIKE ? OR full_name LIKE ? OR email LIKE ?)';
+      whereSql += ' AND (roll_number LIKE ? OR full_name LIKE ? OR email LIKE ?)';
       params.push(`%${search}%`, `%${search}%`, `%${search}%`);
     }
 
     if (branch && branch !== 'ALL') {
-      sql += ' AND branch = ?';
+      whereSql += ' AND branch = ?';
       params.push(branch);
     }
 
-    sql += ' ORDER BY roll_number ASC LIMIT 2000';
-
-    const { results } = await db.prepare(sql).bind(...params).all<any>();
-    
-    // Convert to frontend camelCase
-    const mapped = results.map((r) => ({
+    const mapStudent = (r: any) => ({
       id: r.id,
       rollNumber: r.roll_number,
       fullName: r.full_name,
       email: r.email,
       phone: r.phone,
+      college: r.college || 'Institute of Engineering & Technology',
       branch: r.branch,
+      department: r.department || BRANCH_DEPARTMENT_MAP[r.branch] || 'Engineering',
+      academicYear: r.academic_year || '2023-2027',
       cgpa: r.cgpa,
-      activeBacklogs: r.active_backlogs,
-      historyOfBacklogs: r.history_of_backlogs,
+      backlogCount: r.active_backlogs ?? 0,
+      activeBacklogs: r.active_backlogs ?? 0,
+      historyOfBacklogs: r.history_of_backlogs ?? 0,
       gender: r.gender,
+      isActive: Boolean(r.is_active ?? 1),
       createdAt: r.created_at,
       updatedAt: r.updated_at,
-    }));
+    });
 
-    res.json(mapped);
+    if (isPaginated) {
+      const [countRow, dataRes] = await Promise.all([
+        db.prepare(`SELECT COUNT(*) as total FROM students${whereSql}`).bind(...params).first<{ total: number }>(),
+        db.prepare(`SELECT * FROM students${whereSql} ORDER BY roll_number ASC LIMIT ? OFFSET ?`).bind(...params, limit, offset).all<any>(),
+      ]);
+      const total = Number(countRow?.total || 0);
+      return res.json({
+        items: (dataRes.results || []).map(mapStudent),
+        total,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(total / limit)),
+      });
+    }
+
+    const { results } = await db
+      .prepare(`SELECT * FROM students${whereSql} ORDER BY roll_number ASC LIMIT ? OFFSET ?`)
+      .bind(...params, limit, offset)
+      .all<any>();
+
+    return res.json((results || []).map(mapStudent));
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// GET /api/students/by-roll/:rollNumber (SEC-05: Rate Limited to 3 req/min, phone withheld)
+// GET /api/students/by-roll/:rollNumber (Campus-NAT-safe rate limit: 120/min per IP, 8/min per IP+roll; phone withheld)
 apiRouter.get('/students/by-roll/:rollNumber', async (req: Request, res: Response) => {
   try {
+    const cleanRoll = req.params.rollNumber.trim().toUpperCase();
     const clientIp = (req.headers['x-forwarded-for'] as string)?.split(',')[0]?.trim() || req.ip || req.socket.remoteAddress || 'anon';
-    if (!checkLookupRateLimit(clientIp)) {
-      res.setHeader('Retry-After', '60');
+    const limitCheck = checkCampusLookupRateLimit(clientIp, cleanRoll);
+    if (!limitCheck.allowed) {
+      res.setHeader('Retry-After', String(limitCheck.retryAfterSec || 30));
       res.setHeader('Cache-Control', 'no-store, private');
-      return res.status(429).json({ error: 'Rate limit exceeded: Maximum 3 student lookups per minute. Please try again later.' });
+      return res.status(429).json({ error: limitCheck.reason || 'Rate limit exceeded. Please try again shortly.' });
     }
 
     const db = getDatabase();
-    const cleanRoll = req.params.rollNumber.trim().toUpperCase();
 
     const r = await db
       .prepare('SELECT * FROM students WHERE UPPER(roll_number) = ?')
@@ -783,27 +841,29 @@ apiRouter.post('/students', authMiddleware, roleMiddleware(['TPO']), async (req:
 
     const id = `std_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
 
-    await db
-      .prepare(
-        `INSERT INTO students (id, roll_number, full_name, email, phone, college, branch, department, academic_year, cgpa, active_backlogs, history_of_backlogs, gender, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
-      )
-      .bind(
-        id,
-        cleanRoll,
-        s.fullName,
-        s.email || `${cleanRoll.toLowerCase()}@college.edu`,
-        s.phone || '',
-        s.college || 'Institute of Engineering & Technology',
-        s.branch || 'CSE',
-        s.department || BRANCH_DEPARTMENT_MAP[s.branch] || s.branch || 'Engineering',
-        s.academicYear || s.academic_year || '2023-2027',
-        Number(s.cgpa ?? 0),
-        Number(s.activeBacklogs ?? s.active_backlogs ?? 0),
-        Number(s.historyOfBacklogs || s.history_of_backlogs || 0),
-        s.gender || 'MALE'
-      )
-      .run();
+    await db.batch([
+      db
+        .prepare(
+          `INSERT INTO students (id, roll_number, full_name, email, phone, college, branch, department, academic_year, cgpa, active_backlogs, history_of_backlogs, gender, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
+        )
+        .bind(
+          id,
+          cleanRoll,
+          s.fullName,
+          s.email || `${cleanRoll.toLowerCase()}@college.edu`,
+          s.phone || '',
+          s.college || 'Institute of Engineering & Technology',
+          s.branch || 'CSE',
+          s.department || BRANCH_DEPARTMENT_MAP[s.branch] || s.branch || 'Engineering',
+          s.academicYear || s.academic_year || '2023-2027',
+          Number(s.cgpa ?? 0),
+          Number(s.activeBacklogs ?? s.backlogCount ?? s.active_backlogs ?? 0),
+          Number(s.historyOfBacklogs || s.history_of_backlogs || 0),
+          normalizeGender(s.gender)
+        ),
+      ...bumpScopeStatements(db, [SCOPE_STUDENTS, SCOPE_TPO]),
+    ]);
 
     res.status(201).json({ id, rollNumber: cleanRoll, ...s });
   } catch (err: any) {
@@ -819,28 +879,30 @@ apiRouter.put('/students/:id', authMiddleware, roleMiddleware(['TPO']), async (r
     const s = req.body;
     const cleanRoll = (s.rollNumber || '').trim().toUpperCase();
 
-    await db
-      .prepare(
-        `UPDATE students
-         SET roll_number = ?, full_name = ?, email = ?, phone = ?, college = ?, branch = ?, department = ?, academic_year = ?, cgpa = ?, active_backlogs = ?, history_of_backlogs = ?, gender = ?, updated_at = datetime('now')
-         WHERE id = ?`
-      )
-      .bind(
-        cleanRoll,
-        s.fullName,
-        s.email,
-        s.phone,
-        s.college,
-        s.branch,
-        s.department,
-        s.academicYear,
-        s.cgpa,
-        s.activeBacklogs,
-        s.historyOfBacklogs,
-        s.gender,
-        id
-      )
-      .run();
+    await db.batch([
+      db
+        .prepare(
+          `UPDATE students
+           SET roll_number = ?, full_name = ?, email = ?, phone = ?, college = ?, branch = ?, department = ?, academic_year = ?, cgpa = ?, active_backlogs = ?, history_of_backlogs = ?, gender = ?, updated_at = datetime('now')
+           WHERE id = ?`
+        )
+        .bind(
+          cleanRoll,
+          s.fullName,
+          s.email,
+          s.phone,
+          s.college,
+          s.branch,
+          s.department || BRANCH_DEPARTMENT_MAP[s.branch] || s.branch || 'Engineering',
+          s.academicYear || s.academic_year || '2023-2027',
+          Number(s.cgpa ?? 0),
+          Number(s.activeBacklogs ?? s.backlogCount ?? s.active_backlogs ?? 0),
+          Number(s.historyOfBacklogs ?? s.history_of_backlogs ?? 0),
+          normalizeGender(s.gender),
+          id
+        ),
+      ...bumpScopeStatements(db, [SCOPE_STUDENTS, SCOPE_TPO]),
+    ]);
 
     res.json({ id, ...s });
   } catch (err: any) {
@@ -852,14 +914,17 @@ apiRouter.put('/students/:id', authMiddleware, roleMiddleware(['TPO']), async (r
 apiRouter.delete('/students/:id', authMiddleware, roleMiddleware(['TPO']), async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
-    await db.prepare('DELETE FROM students WHERE id = ?').bind(req.params.id).run();
+    await db.batch([
+      db.prepare('DELETE FROM students WHERE id = ?').bind(req.params.id),
+      ...bumpScopeStatements(db, [SCOPE_STUDENTS, SCOPE_TPO]),
+    ]);
     res.json({ success: true });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
 });
 
-// POST /api/students/bulk-import (TPO Only)
+// POST /api/students/bulk-import (TPO Only - Chunked D1-safe lookup & batched writes)
 apiRouter.post('/students/bulk-import', authMiddleware, roleMiddleware(['TPO']), async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
@@ -869,72 +934,95 @@ apiRouter.post('/students/bulk-import', authMiddleware, roleMiddleware(['TPO']),
       return res.status(400).json({ error: 'Expected students array' });
     }
 
-    let inserted = 0;
-    let updated = 0;
+    const validRows: Array<{ roll: string; data: any }> = [];
     let errors = 0;
-
+    const seenRolls = new Set<string>();
     for (const s of rawStudents) {
       const cleanRoll = (s.rollNumber || s.roll_number || '').trim().toUpperCase();
       if (!cleanRoll) {
         errors++;
         continue;
       }
-
-      const existing = await db
-        .prepare('SELECT id FROM students WHERE UPPER(roll_number) = ?')
-        .bind(cleanRoll)
-        .first();
-
-      if (existing) {
-        await db.prepare(
-          `UPDATE students
-           SET roll_number = ?, full_name = ?, email = ?, phone = ?, college = ?, branch = ?,
-               department = ?, academic_year = ?, cgpa = ?, active_backlogs = ?,
-               history_of_backlogs = ?, gender = ?, updated_at = datetime('now')
-           WHERE id = ?`
-        ).bind(
-          cleanRoll,
-          s.fullName || s.full_name,
-          s.email || `${cleanRoll.toLowerCase()}@college.edu`,
-          s.phone ?? '',
-          s.college ?? 'Institute of Engineering & Technology',
-          s.branch ?? '',
-          s.department ?? s.branch ?? '',
-          s.academicYear ?? s.academic_year ?? '2023-2027',
-          Number(s.cgpa ?? 0),
-          Number(s.backlogCount ?? s.activeBacklogs ?? s.active_backlogs ?? 0),
-          Number(s.historyOfBacklogs ?? s.history_of_backlogs ?? 0),
-          s.gender ?? 'Other',
-          existing.id
-        ).run();
-        updated++;
-        continue;
+      if (!seenRolls.has(cleanRoll)) {
+        seenRolls.add(cleanRoll);
+        validRows.push({ roll: cleanRoll, data: s });
       }
+    }
 
-      const id = `std_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-      await db
-        .prepare(
-          `INSERT INTO students (id, roll_number, full_name, email, phone, college, branch, department, academic_year, cgpa, active_backlogs, history_of_backlogs, gender, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
-        )
-        .bind(
-          id,
-          cleanRoll,
-          s.fullName || s.full_name || 'Student',
-          s.email || `${cleanRoll.toLowerCase()}@college.edu`,
-          s.phone || '',
-          s.college || 'Institute of Engineering & Technology',
-          s.branch || 'CSE',
-          s.department || BRANCH_DEPARTMENT_MAP[s.branch] || s.branch || 'Engineering',
-          s.academicYear || s.academic_year || '2023-2027',
-          Number(s.cgpa ?? 0),
-          Number(s.backlogCount ?? s.activeBacklogs ?? s.active_backlogs ?? 0),
-          Number(s.historyOfBacklogs || s.history_of_backlogs) || 0,
-          s.gender || 'MALE'
-        )
-        .run();
+    const existingMap = new Map<string, string>();
+    for (const rollChunk of chunkArray(validRows.map((r) => r.roll))) {
+      const placeholders = rollChunk.map(() => '?').join(',');
+      const { results } = await db
+        .prepare(`SELECT id, UPPER(roll_number) as roll_key FROM students WHERE UPPER(roll_number) IN (${placeholders})`)
+        .bind(...rollChunk)
+        .all<{ id: string; roll_key: string }>();
+      for (const row of results || []) {
+        existingMap.set(row.roll_key, row.id);
+      }
+    }
 
-      inserted++;
+    let inserted = 0;
+    let updated = 0;
+    const writeStatements: any[] = [];
+
+    for (const { roll: cleanRoll, data: s } of validRows) {
+      const existingId = existingMap.get(cleanRoll);
+      if (existingId) {
+        writeStatements.push(
+          db.prepare(
+            `UPDATE students
+             SET roll_number = ?, full_name = ?, email = ?, phone = ?, college = ?, branch = ?,
+                 department = ?, academic_year = ?, cgpa = ?, active_backlogs = ?,
+                 history_of_backlogs = ?, gender = ?, updated_at = datetime('now')
+             WHERE id = ?`
+          ).bind(
+            cleanRoll,
+            s.fullName || s.full_name || 'Student',
+            s.email || `${cleanRoll.toLowerCase()}@college.edu`,
+            s.phone ?? '',
+            s.college || 'Institute of Engineering & Technology',
+            String(s.branch || 'CSE').trim().toUpperCase(),
+            s.department || BRANCH_DEPARTMENT_MAP[String(s.branch || '').trim().toUpperCase()] || s.branch || 'Engineering',
+            s.academicYear ?? s.academic_year ?? '2023-2027',
+            Number(s.cgpa ?? 0),
+            Number(s.backlogCount ?? s.activeBacklogs ?? s.active_backlogs ?? 0),
+            Number(s.historyOfBacklogs ?? s.history_of_backlogs ?? 0),
+            normalizeGender(s.gender),
+            existingId
+          )
+        );
+        updated++;
+      } else {
+        const id = `std_${Date.now()}_${Math.random().toString(36).substring(2, 7)}_${inserted}`;
+        writeStatements.push(
+          db.prepare(
+            `INSERT INTO students (id, roll_number, full_name, email, phone, college, branch, department, academic_year, cgpa, active_backlogs, history_of_backlogs, gender, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
+          ).bind(
+            id,
+            cleanRoll,
+            s.fullName || s.full_name || 'Student',
+            s.email || `${cleanRoll.toLowerCase()}@college.edu`,
+            s.phone || '',
+            s.college || 'Institute of Engineering & Technology',
+            String(s.branch || 'CSE').trim().toUpperCase(),
+            s.department || BRANCH_DEPARTMENT_MAP[String(s.branch || '').trim().toUpperCase()] || s.branch || 'Engineering',
+            s.academicYear || s.academic_year || '2023-2027',
+            Number(s.cgpa ?? 0),
+            Number(s.backlogCount ?? s.activeBacklogs ?? s.active_backlogs ?? 0),
+            Number(s.historyOfBacklogs || s.history_of_backlogs) || 0,
+            normalizeGender(s.gender)
+          )
+        );
+        inserted++;
+      }
+    }
+
+    for (const stmtChunk of chunkArray(writeStatements, 80)) {
+      await db.batch(stmtChunk);
+    }
+    if (writeStatements.length > 0) {
+      await db.batch(bumpScopeStatements(db, [SCOPE_STUDENTS, SCOPE_TPO]));
     }
 
     res.json({ total: rawStudents.length, inserted, updated, errors });
@@ -1002,6 +1090,7 @@ apiRouter.get('/drives', async (req: Request, res: Response) => {
         minimumCgpa: d.minimum_cgpa,
         backlogRule: d.backlog_rule,
         eligibleBranches: branches,
+        eligibleGender: normalizeEligibleGender(d.eligible_gender),
         driveDate: d.drive_date,
         driveTime: d.drive_time,
         location: d.location,
@@ -1014,7 +1103,7 @@ apiRouter.get('/drives', async (req: Request, res: Response) => {
       };
     });
 
-    res.setHeader('Cache-Control', isTpo ? 'private, no-cache' : 'public, max-age=10, s-maxage=30, stale-while-revalidate=60');
+    res.setHeader('Cache-Control', isTpo ? 'private, no-cache' : 'public, max-age=15, stale-while-revalidate=30');
     res.json(mapped);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -1069,7 +1158,7 @@ apiRouter.get('/drives/:id', async (req: Request, res: Response) => {
       hrPassword: '',
     };
 
-    res.setHeader('Cache-Control', isTpo ? 'private, no-cache' : 'public, max-age=10, s-maxage=30, stale-while-revalidate=60');
+    res.setHeader('Cache-Control', isTpo ? 'private, no-cache' : 'public, max-age=15, stale-while-revalidate=30');
     res.json({
       id: d.id,
       companyName: d.company_name,
@@ -1080,6 +1169,7 @@ apiRouter.get('/drives/:id', async (req: Request, res: Response) => {
       minimumCgpa: d.minimum_cgpa,
       backlogRule: d.backlog_rule,
       eligibleBranches: branches,
+      eligibleGender: normalizeEligibleGender(d.eligible_gender),
       driveDate: d.drive_date,
       driveTime: d.drive_time,
       location: d.location,
@@ -1105,14 +1195,11 @@ apiRouter.get('/drives/:id/credentials', authMiddleware, roleMiddleware(['TPO'])
       .first<any>();
 
     if (!cred) {
-      const drive = await db.prepare('SELECT * FROM drives WHERE id = ?').bind(req.params.id).first<any>();
-      const companySlug = (drive?.company_name || 'drive').toLowerCase().replace(/[^a-z0-9]/g, '');
-      return res.json({
-        coordinatorUsername: `coord_${companySlug}`,
-        coordinatorPassword: `coord2026@${companySlug}`,
-        hrUsername: `hr_${companySlug}`,
-        hrPassword: `hr2026@${companySlug}`,
-      });
+      const drive = await db.prepare('SELECT id, company_name FROM drives WHERE id = ?').bind(req.params.id).first<any>();
+      if (!drive) {
+        return res.status(404).json({ error: 'Credentials not found' });
+      }
+      return res.json(generateRecruiterCredentials(drive.company_name || 'drive', drive.id));
     }
 
     res.json({
@@ -1151,8 +1238,8 @@ apiRouter.post('/drives', authMiddleware, roleMiddleware(['TPO']), async (req: R
     driveStatements.push(
       db.prepare(
         `INSERT INTO drives
-         (id, company_name, job_role, package, job_description, eligibility_criteria, minimum_cgpa, backlog_rule, eligible_branches, drive_date, drive_time, location, application_deadline, status, retention_expires_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
+         (id, company_name, job_role, package, job_description, eligibility_criteria, minimum_cgpa, backlog_rule, eligible_branches, eligible_gender, drive_date, drive_time, location, application_deadline, status, retention_expires_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
       ).bind(
         driveId,
         d.companyName,
@@ -1163,6 +1250,7 @@ apiRouter.post('/drives', authMiddleware, roleMiddleware(['TPO']), async (req: R
         Number(d.minimumCgpa) || 7.0,
         backlogRule,
         JSON.stringify(d.eligibleBranches || ['CSE', 'CSIT', 'ECE']),
+        normalizeEligibleGender(d.eligibleGender),
         driveDate,
         d.driveTime || '09:00',
         d.location || 'Campus Auditorium',
@@ -1288,6 +1376,11 @@ apiRouter.post('/drives', authMiddleware, roleMiddleware(['TPO']), async (req: R
       );
     }
 
+    const createdStatus = d.status || 'UPCOMING';
+    driveStatements.push(
+      ...bumpScopeStatements(db, [SCOPE_TPO, driveScope(driveId), createdStatus !== 'DRAFT' ? SCOPE_PUBLIC : null])
+    );
+
     await db.batch(driveStatements);
 
     res.status(201).json({ id: driveId, ...d });
@@ -1316,6 +1409,7 @@ apiRouter.put('/drives/:id', authMiddleware, roleMiddleware(['TPO']), async (req
     const minimumCgpa = d.minimumCgpa !== undefined ? Number(d.minimumCgpa) : (existingDrive.minimum_cgpa ?? 7.0);
     const backlogRule = d.backlogRule !== undefined ? (d.backlogRule === 'NOT_APPLICABLE' ? 'NOT_APPLICABLE' : Number(d.backlogRule)) : (existingDrive.backlog_rule ?? 0);
     const eligibleBranches = d.eligibleBranches ? JSON.stringify(d.eligibleBranches) : (existingDrive.eligible_branches ?? '["CSE","IT","ECE"]');
+    const eligibleGender = d.eligibleGender !== undefined ? normalizeEligibleGender(d.eligibleGender) : normalizeEligibleGender(existingDrive.eligible_gender);
     const driveDate = d.driveDate ?? existingDrive.drive_date ?? getIstCalendarDate();
     const applicationDeadline = d.applicationDeadline ?? calculateIstApplicationDeadline(driveDate);
     const retentionExpiresAt = addCalendarMonths(driveDate, 6);
@@ -1323,44 +1417,47 @@ apiRouter.put('/drives/:id', authMiddleware, roleMiddleware(['TPO']), async (req
     const location = d.location ?? existingDrive.location ?? 'Auditorium';
     const status = d.status ?? existingDrive.status ?? 'UPCOMING';
 
-    await db
-      .prepare(
-        `UPDATE drives
-         SET company_name = ?,
-             job_role = ?,
-             package = ?,
-             job_description = ?,
-             eligibility_criteria = ?,
-             minimum_cgpa = ?,
-             backlog_rule = ?,
-             eligible_branches = ?,
-             drive_date = ?,
-             drive_time = ?,
-             location = ?,
-             application_deadline = ?,
-             retention_expires_at = ?,
-             status = ?,
-             updated_at = datetime('now')
-         WHERE id = ?`
-      )
-      .bind(
-        companyName,
-        jobRole,
-        pkg,
-        jobDescription,
-        eligibilityCriteria,
-        minimumCgpa,
-        backlogRule,
-        eligibleBranches,
-        driveDate,
-        driveTime,
-        location,
-        applicationDeadline,
-        retentionExpiresAt,
-        status,
-        driveId
-      )
-      .run();
+    const updateStatements: any[] = [
+      db
+        .prepare(
+          `UPDATE drives
+           SET company_name = ?,
+               job_role = ?,
+               package = ?,
+               job_description = ?,
+               eligibility_criteria = ?,
+               minimum_cgpa = ?,
+               backlog_rule = ?,
+               eligible_branches = ?,
+               eligible_gender = ?,
+               drive_date = ?,
+               drive_time = ?,
+               location = ?,
+               application_deadline = ?,
+               retention_expires_at = ?,
+               status = ?,
+               updated_at = datetime('now')
+           WHERE id = ?`
+        )
+        .bind(
+          companyName,
+          jobRole,
+          pkg,
+          jobDescription,
+          eligibilityCriteria,
+          minimumCgpa,
+          backlogRule,
+          eligibleBranches,
+          eligibleGender,
+          driveDate,
+          driveTime,
+          location,
+          applicationDeadline,
+          retentionExpiresAt,
+          status,
+          driveId
+        ),
+    ];
 
     // Ensure recruiter credentials and user accounts exist
     const cred = await db.prepare('SELECT * FROM drive_credentials WHERE drive_id = ?').bind(driveId).first<any>();
@@ -1376,91 +1473,98 @@ apiRouter.put('/drives/:id', authMiddleware, roleMiddleware(['TPO']), async (req
       const hrSalt = generateSalt();
       const hrHash = await hashPassword(hrPass, hrSalt);
 
-      await db
-        .prepare(
-          `INSERT INTO drive_credentials
-           (id, drive_id, coordinator_username, coordinator_password_hash, coordinator_salt, hr_username, hr_password_hash, hr_salt, plain_coordinator_password, plain_hr_password)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-        )
-        .bind(`cred_${driveId}`, driveId, coordUser, coordHash, coordSalt, hrUser, hrHash, hrSalt, coordPass, hrPass)
-        .run();
-
-      await db
-        .prepare(
-          `INSERT OR REPLACE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-        )
-        .bind(`usr_${coordUser}`, coordUser, coordHash, coordSalt, 'COORDINATOR', driveId, companyName, `Coordinator (${companyName})`)
-        .run();
-
-      await db
-        .prepare(
-          `INSERT OR REPLACE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-        )
-        .bind(`usr_${hrUser}`, hrUser, hrHash, hrSalt, 'HR', driveId, companyName, `HR (${companyName})`)
-        .run();
-    } else {
-      // Ensure existing credentials also have corresponding user records in users table
-      if (coordUser) {
-        await db
+      updateStatements.push(
+        db
+          .prepare(
+            `INSERT INTO drive_credentials
+             (id, drive_id, coordinator_username, coordinator_password_hash, coordinator_salt, hr_username, hr_password_hash, hr_salt, plain_coordinator_password, plain_hr_password)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .bind(`cred_${driveId}`, driveId, coordUser, coordHash, coordSalt, hrUser, hrHash, hrSalt, coordPass, hrPass),
+        db
           .prepare(
             `INSERT OR IGNORE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
           )
-          .bind(
-            `usr_${coordUser}`,
-            coordUser,
-            cred.coordinator_password_hash || '',
-            cred.coordinator_salt || '',
-            'COORDINATOR',
-            driveId,
-            companyName,
-            `Coordinator (${companyName})`
+          .bind(`usr_${coordUser}`, coordUser, coordHash, coordSalt, 'COORDINATOR', driveId, companyName, `Coordinator (${companyName})`),
+        db
+          .prepare(
+            `INSERT OR IGNORE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
           )
-          .run();
+          .bind(`usr_${hrUser}`, hrUser, hrHash, hrSalt, 'HR', driveId, companyName, `HR (${companyName})`)
+      );
+    } else {
+      if (coordUser) {
+        updateStatements.push(
+          db
+            .prepare(
+              `INSERT OR IGNORE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+            )
+            .bind(
+              `usr_${coordUser}`,
+              coordUser,
+              cred.coordinator_password_hash || '',
+              cred.coordinator_salt || '',
+              'COORDINATOR',
+              driveId,
+              companyName,
+              `Coordinator (${companyName})`
+            )
+        );
       }
       if (hrUser) {
-        await db
-          .prepare(
-            `INSERT OR IGNORE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-          )
-          .bind(
-            `usr_${hrUser}`,
-            hrUser,
-            cred.hr_password_hash || '',
-            cred.hr_salt || '',
-            'HR',
-            driveId,
-            companyName,
-            `HR (${companyName})`
-          )
-          .run();
+        updateStatements.push(
+          db
+            .prepare(
+              `INSERT OR IGNORE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+            )
+            .bind(
+              `usr_${hrUser}`,
+              hrUser,
+              cred.hr_password_hash || '',
+              cred.hr_salt || '',
+              'HR',
+              driveId,
+              companyName,
+              `HR (${companyName})`
+            )
+        );
       }
     }
 
     // Dynamic credential invalidation and session termination upon drive status changes
     if (status === 'COMPLETED' || status === 'CANCELLED') {
-      await db
-        .prepare(
-          `UPDATE users
-           SET is_active = 0,
-               token_version = COALESCE(token_version, 1) + 1
-           WHERE drive_id = ? AND role IN ('HR', 'COORDINATOR')`
-        )
-        .bind(driveId)
-        .run();
+      updateStatements.push(
+        db
+          .prepare(
+            `UPDATE users
+             SET is_active = 0,
+                 token_version = COALESCE(token_version, 1) + 1
+             WHERE drive_id = ? AND role IN ('HR', 'COORDINATOR')`
+          )
+          .bind(driveId)
+      );
     } else if (status === 'ONGOING' || status === 'UPCOMING') {
-      await db
-        .prepare(
-          `UPDATE users
-           SET is_active = 1
-           WHERE drive_id = ? AND role IN ('HR', 'COORDINATOR')`
-        )
-        .bind(driveId)
-        .run();
+      updateStatements.push(
+        db
+          .prepare(
+            `UPDATE users
+             SET is_active = 1
+             WHERE drive_id = ? AND role IN ('HR', 'COORDINATOR')`
+          )
+          .bind(driveId)
+      );
     }
+
+    const touchesPublic = status !== 'DRAFT' || existingDrive.status !== 'DRAFT';
+    updateStatements.push(
+      ...bumpScopeStatements(db, [SCOPE_TPO, driveScope(driveId), touchesPublic ? SCOPE_PUBLIC : null])
+    );
+
+    await db.batch(updateStatements);
 
     res.json({
       id: driveId,
@@ -1472,6 +1576,7 @@ apiRouter.put('/drives/:id', authMiddleware, roleMiddleware(['TPO']), async (req
       minimumCgpa,
       backlogRule,
       eligibleBranches: typeof eligibleBranches === 'string' ? JSON.parse(eligibleBranches) : eligibleBranches,
+      eligibleGender,
       driveDate,
       driveTime,
       location,
@@ -1496,6 +1601,7 @@ apiRouter.put('/drives/:id', authMiddleware, roleMiddleware(['TPO']), async (req
 apiRouter.get('/rounds/drive/:driveId', async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
+    const drive = await db.prepare('SELECT status FROM drives WHERE id = ?').bind(req.params.driveId).first<any>();
     const { results } = await db
       .prepare('SELECT * FROM rounds WHERE drive_id = ? ORDER BY round_number ASC')
       .bind(req.params.driveId)
@@ -1513,6 +1619,11 @@ apiRouter.get('/rounds/drive/:driveId', async (req: Request, res: Response) => {
       createdAt: r.created_at,
     }));
 
+    if (drive && drive.status !== 'DRAFT') {
+      res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=30');
+    } else {
+      res.setHeader('Cache-Control', 'private, no-cache');
+    }
     res.json(mapped);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -1526,22 +1637,24 @@ apiRouter.post('/rounds', authMiddleware, roleMiddleware(['TPO']), async (req: R
     const r = req.body;
 
     const roundId = r.id || `rnd_${r.driveId}_${Date.now()}`;
-    await db
-      .prepare(
-        `INSERT OR REPLACE INTO rounds (id, drive_id, round_number, round_name, round_type, description, status, is_final_round, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-      )
-      .bind(
-        roundId,
-        r.driveId,
-        r.roundNumber || 1,
-        r.roundName,
-        r.roundType || 'Technical',
-        r.description || '',
-        r.status || 'UPCOMING',
-        r.isFinalRound ? 1 : 0
-      )
-      .run();
+    await db.batch([
+      db
+        .prepare(
+          `INSERT OR REPLACE INTO rounds (id, drive_id, round_number, round_name, round_type, description, status, is_final_round, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+        )
+        .bind(
+          roundId,
+          r.driveId,
+          r.roundNumber || 1,
+          r.roundName,
+          r.roundType || 'Technical',
+          r.description || '',
+          r.status || 'UPCOMING',
+          r.isFinalRound ? 1 : 0
+        ),
+      ...bumpScopeStatements(db, [driveScope(r.driveId), SCOPE_TPO, SCOPE_PUBLIC]),
+    ]);
 
     res.status(201).json({ id: roundId, ...r });
   } catch (err: any) {
@@ -1553,7 +1666,14 @@ apiRouter.post('/rounds', authMiddleware, roleMiddleware(['TPO']), async (req: R
 apiRouter.delete('/rounds/:id', authMiddleware, roleMiddleware(['TPO']), async (req: Request, res: Response) => {
   try {
     const db = getDatabase();
-    await db.prepare('DELETE FROM rounds WHERE id = ?').bind(req.params.id).run();
+    const round = await db.prepare('SELECT drive_id FROM rounds WHERE id = ?').bind(req.params.id).first<any>();
+    const statements = [
+      db.prepare('DELETE FROM rounds WHERE id = ?').bind(req.params.id),
+      db.prepare('DELETE FROM batches WHERE round_id = ?').bind(req.params.id),
+      db.prepare('DELETE FROM round_candidates WHERE round_id = ?').bind(req.params.id),
+      ...bumpScopeStatements(db, [round?.drive_id ? driveScope(round.drive_id) : null, SCOPE_TPO, SCOPE_PUBLIC]),
+    ];
+    await db.batch(statements);
     res.json({ success: true });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -1590,6 +1710,7 @@ apiRouter.get('/applications/drive/:driveId', authMiddleware, roleMiddleware(['T
       overrideBy: a.override_by,
       overrideAt: a.override_at,
       appliedAt: a.applied_at,
+      status: a.status || 'APPLIED',
     }));
 
     res.json(mapped);
@@ -1614,8 +1735,8 @@ apiRouter.post('/applications/apply', async (req: Request, res: Response) => {
     const row = await db
       .prepare(
         `SELECT 
-           d.id as drive_id, d.company_name, d.application_deadline, d.minimum_cgpa, d.backlog_rule, d.eligible_branches, d.status as drive_status,
-           s.id as student_id, s.roll_number, s.full_name, s.email as student_email, s.phone as student_phone, s.branch as student_branch, s.cgpa as student_cgpa, s.active_backlogs as student_backlogs,
+           d.id as drive_id, d.company_name, d.application_deadline, d.minimum_cgpa, d.backlog_rule, d.eligible_branches, d.eligible_gender, d.status as drive_status,
+           s.id as student_id, s.roll_number, s.full_name, s.email as student_email, s.phone as student_phone, s.branch as student_branch, s.cgpa as student_cgpa, s.active_backlogs as student_backlogs, s.gender as student_gender,
            a.id as existing_app_id,
            r.id as round1_id
          FROM drives d
@@ -1668,7 +1789,8 @@ apiRouter.post('/applications/apply', async (req: Request, res: Response) => {
       row.backlog_rule === undefined ||
       Number(row.student_backlogs) <= Number(row.backlog_rule);
 
-    const isEligible = isBranchEligible && isCgpaEligible && isBacklogEligible;
+    const genderOk = isGenderEligible(row.eligible_gender, row.student_gender);
+    const isEligible = isBranchEligible && isCgpaEligible && isBacklogEligible && genderOk;
 
     const appId = `app_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
     const appEmail = email || row.student_email || `${cleanRoll.toLowerCase()}@college.edu`;
@@ -1701,6 +1823,8 @@ apiRouter.post('/applications/apply', async (req: Request, res: Response) => {
         .bind(`cand_${row.round1_id}_${row.student_id}`, driveId, row.round1_id, row.student_id, appId);
       batchStatements.push(insertCand);
     }
+
+    batchStatements.push(...bumpScopeStatements(db, [driveScope(driveId), SCOPE_TPO]));
 
     let batchSuccess = false;
     let lastBatchError: any = null;
@@ -1762,30 +1886,35 @@ apiRouter.post('/applications/:id/override', authMiddleware, roleMiddleware(['TP
     const app = await db.prepare('SELECT * FROM applications WHERE id = ?').bind(appId).first<any>();
     if (!app) return res.status(404).json({ error: 'Application not found' });
 
-    await db
-      .prepare(
-        `UPDATE applications
-         SET eligibility_status = 'ELIGIBLE', eligibility_override = 1, override_reason = ?, override_by = ?, override_at = datetime('now')
-         WHERE id = ?`
-      )
-      .bind(cleanReason, req.user?.username || 'TPO', appId)
-      .run();
-
-    // Add to Round 1 candidate pool
+    // Add to Round 1 candidate pool and bump scoped revisions atomically
     const round1 = await db
       .prepare('SELECT id FROM rounds WHERE drive_id = ? AND round_number = 1')
       .bind(app.drive_id)
       .first<any>();
 
-    if (round1) {
-      await db
+    const overrideStatements = [
+      db
         .prepare(
-          `INSERT OR IGNORE INTO round_candidates (id, drive_id, round_id, student_id, application_id, entry_status, created_at)
-           VALUES (?, ?, ?, ?, ?, 'ACTIVE', datetime('now'))`
+          `UPDATE applications
+           SET eligibility_status = 'ELIGIBLE', eligibility_override = 1, override_reason = ?, override_by = ?, override_at = datetime('now')
+           WHERE id = ?`
         )
-        .bind(`cand_${round1.id}_${app.student_id}`, app.drive_id, round1.id, app.student_id, appId)
-        .run();
+        .bind(cleanReason, req.user?.username || 'TPO', appId),
+    ];
+
+    if (round1) {
+      overrideStatements.push(
+        db
+          .prepare(
+            `INSERT OR IGNORE INTO round_candidates (id, drive_id, round_id, student_id, application_id, entry_status, created_at)
+             VALUES (?, ?, ?, ?, ?, 'ACTIVE', datetime('now'))`
+          )
+          .bind(`cand_${round1.id}_${app.student_id}`, app.drive_id, round1.id, app.student_id, appId)
+      );
     }
+    overrideStatements.push(...bumpScopeStatements(db, [driveScope(app.drive_id), SCOPE_TPO]));
+
+    await db.batch(overrideStatements);
 
     res.json({ success: true });
   } catch (err: any) {
@@ -1887,29 +2016,11 @@ apiRouter.post('/batches', authMiddleware, roleMiddleware(['COORDINATOR', 'TPO']
     let targetStatus = (status === 'DRAFT' || status === 'ACTIVE' || status === 'OPEN') ? status : 'OPEN';
 
     try {
-      await db
-        .prepare(
-          `INSERT INTO batches (id, round_id, drive_id, batch_name, capacity_type, capacity, status, created_by, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-        )
-        .bind(
-          batchId,
-          roundId,
-          actualDriveId,
-          batchName,
-          capacityType || 'LIMITED',
-          capacityType === 'LIMITED' ? Number(capacity) || 30 : null,
-          targetStatus,
-          req.user?.username || 'Coordinator'
-        )
-        .run();
-    } catch (insertErr: any) {
-      if (insertErr?.message?.includes('CHECK constraint failed') && targetStatus === 'OPEN') {
-        targetStatus = 'ACTIVE';
-        await db
+      await db.batch([
+        db
           .prepare(
             `INSERT INTO batches (id, round_id, drive_id, batch_name, capacity_type, capacity, status, created_by, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, datetime('now'))`
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
           )
           .bind(
             batchId,
@@ -1918,9 +2029,31 @@ apiRouter.post('/batches', authMiddleware, roleMiddleware(['COORDINATOR', 'TPO']
             batchName,
             capacityType || 'LIMITED',
             capacityType === 'LIMITED' ? Number(capacity) || 30 : null,
+            targetStatus,
             req.user?.username || 'Coordinator'
-          )
-          .run();
+          ),
+        ...bumpScopeStatements(db, [driveScope(actualDriveId), SCOPE_TPO]),
+      ]);
+    } catch (insertErr: any) {
+      if (insertErr?.message?.includes('CHECK constraint failed') && targetStatus === 'OPEN') {
+        targetStatus = 'ACTIVE';
+        await db.batch([
+          db
+            .prepare(
+              `INSERT INTO batches (id, round_id, drive_id, batch_name, capacity_type, capacity, status, created_by, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, datetime('now'))`
+            )
+            .bind(
+              batchId,
+              roundId,
+              actualDriveId,
+              batchName,
+              capacityType || 'LIMITED',
+              capacityType === 'LIMITED' ? Number(capacity) || 30 : null,
+              req.user?.username || 'Coordinator'
+            ),
+          ...bumpScopeStatements(db, [driveScope(actualDriveId), SCOPE_TPO]),
+        ]);
       } else {
         throw insertErr;
       }
@@ -1945,10 +2078,13 @@ apiRouter.delete('/batches/:id', authMiddleware, roleMiddleware(['COORDINATOR', 
       return res.status(403).json({ error: 'Rule 21: Cannot delete a frozen/submitted batch' });
     }
 
-    await db.prepare('DELETE FROM batch_students WHERE batch_id = ?').bind(req.params.id).run();
-    await db.prepare('DELETE FROM evaluations WHERE batch_id = ?').bind(req.params.id).run();
-    await db.prepare('DELETE FROM round_results WHERE batch_id = ?').bind(req.params.id).run();
-    await db.prepare('DELETE FROM batches WHERE id = ?').bind(req.params.id).run();
+    await db.batch([
+      db.prepare('DELETE FROM batch_students WHERE batch_id = ?').bind(req.params.id),
+      db.prepare('DELETE FROM evaluations WHERE batch_id = ?').bind(req.params.id),
+      db.prepare('DELETE FROM round_results WHERE batch_id = ?').bind(req.params.id),
+      db.prepare('DELETE FROM batches WHERE id = ?').bind(req.params.id),
+      ...bumpScopeStatements(db, [driveScope(batch.drive_id), SCOPE_TPO]),
+    ]);
     res.json({ success: true });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -1986,14 +2122,15 @@ apiRouter.get('/batches/:id/students', authMiddleware, roleMiddleware(['TPO', 'C
   }
 });
 
-// POST /api/batches/:id/assign (Coordinator Bulk Assignment with Database-Level Uniqueness & Capacity Guard)
+// POST /api/batches/:id/assign (Atomic SQL Capacity & Uniqueness Guard + Chunked D1 Queries)
 apiRouter.post('/batches/:id/assign', authMiddleware, roleMiddleware(['COORDINATOR', 'TPO']), async (req: AuthenticatedRequest, res: Response) => {
   try {
     const db = getDatabase();
     const batchId = req.params.id;
-    const { studentIds } = req.body;
+    const rawStudentIds: string[] = Array.isArray(req.body?.studentIds) ? req.body.studentIds : [];
+    const studentIds = Array.from(new Set(rawStudentIds.map((s) => String(s || '').trim()).filter(Boolean)));
 
-    if (!Array.isArray(studentIds) || studentIds.length === 0) {
+    if (studentIds.length === 0) {
       return res.status(400).json({ error: 'studentIds array is required' });
     }
 
@@ -2006,47 +2143,84 @@ apiRouter.post('/batches/:id/assign', authMiddleware, roleMiddleware(['COORDINAT
       return res.status(403).json({ error: 'Batch is frozen and read-only' });
     }
 
-    // Current students in batch
+    // Current count pre-check for friendly error message (real enforcement is atomic inside SQL below)
     const currentCountRow = await db
       .prepare('SELECT COUNT(*) as count FROM batch_students WHERE batch_id = ?')
       .bind(batchId)
       .first<{ count: number }>();
-    const currentCount = currentCountRow ? currentCountRow.count : 0;
+    const currentCount = currentCountRow ? Number(currentCountRow.count) : 0;
 
     if (batch.capacity_type === 'LIMITED' && batch.capacity !== null) {
-      if (currentCount + studentIds.length > batch.capacity) {
+      if (currentCount + studentIds.length > Number(batch.capacity)) {
         return res.status(400).json({
           error: `Capacity exceeded! Batch limit is ${batch.capacity}. Currently assigned: ${currentCount}. Attempting to add: ${studentIds.length}.`,
         });
       }
     }
 
-    // Pre-validate candidates already assigned in this round (Rule 15: UNIQUE(round_id, student_id))
-    const placeholders = studentIds.map(() => '?').join(',');
-    const existingRows = await db
-      .prepare(`SELECT student_id FROM batch_students WHERE round_id = ? AND student_id IN (${placeholders})`)
-      .bind(batch.round_id, ...studentIds)
-      .all<{ student_id: string }>();
+    // Chunked pre-validation of candidates already assigned in this round (D1 max 100 params/query)
+    const assignedSet = new Set<string>();
+    for (const idChunk of chunkArray(studentIds)) {
+      const placeholders = idChunk.map(() => '?').join(',');
+      const existingRows = await db
+        .prepare(`SELECT student_id FROM batch_students WHERE round_id = ? AND student_id IN (${placeholders})`)
+        .bind(batch.round_id, ...idChunk)
+        .all<{ student_id: string }>();
+      for (const r of existingRows.results || []) {
+        assignedSet.add(r.student_id);
+      }
+    }
 
-    const assignedSet = new Set((existingRows.results || []).map((r) => r.student_id));
     const validStudentIds = studentIds.filter((id: string) => !assignedSet.has(id));
     const errors = studentIds
       .filter((id: string) => assignedSet.has(id))
       .map((id: string) => `Student ${id} is already assigned to a batch in this round.`);
 
-    const assignStatements = validStudentIds.map((sId: string) =>
-      db.prepare(
-        `INSERT INTO batch_students (id, batch_id, round_id, drive_id, student_id, assigned_at)
-         VALUES (?, ?, ?, ?, ?, datetime('now'))
-         ON CONFLICT(round_id, student_id) DO NOTHING`
-      ).bind(`bs_${batchId}_${sId}`, batchId, batch.round_id, batch.drive_id, sId)
-    );
+    let added = 0;
+    if (validStudentIds.length > 0) {
+      const assignStatements = validStudentIds.map((sId: string) =>
+        db.prepare(
+          `INSERT INTO batch_students (id, batch_id, round_id, drive_id, student_id, assigned_at)
+           SELECT ?, ?, ?, ?, ?, datetime('now')
+           WHERE (
+             (SELECT capacity_type FROM batches WHERE id = ?) != 'LIMITED'
+             OR (SELECT capacity FROM batches WHERE id = ?) IS NULL
+             OR (SELECT COUNT(*) FROM batch_students WHERE batch_id = ?) < (SELECT capacity FROM batches WHERE id = ?)
+           )
+           AND NOT EXISTS (
+             SELECT 1 FROM batch_students WHERE round_id = ? AND student_id = ?
+           )`
+        ).bind(
+          `bs_${batchId}_${sId}`,
+          batchId,
+          batch.round_id,
+          batch.drive_id,
+          sId,
+          batchId,
+          batchId,
+          batchId,
+          batchId,
+          batch.round_id,
+          sId
+        )
+      );
 
-    if (assignStatements.length > 0) {
-      await db.batch(assignStatements);
+      for (const stmtChunk of chunkArray(assignStatements, 80)) {
+        const results = await db.batch(stmtChunk);
+        for (const r of results || []) {
+          added += Number(r?.meta?.changes || 0);
+        }
+      }
+
+      if (added > 0) {
+        await db.batch(bumpScopeStatements(db, [driveScope(batch.drive_id), SCOPE_TPO]));
+      }
+      if (added < validStudentIds.length) {
+        errors.push(`${validStudentIds.length - added} student(s) could not be added due to batch capacity or concurrent assignment.`);
+      }
     }
 
-    res.json({ success: true, added: validStudentIds.length, errors });
+    res.json({ success: true, added, errors });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -2068,10 +2242,10 @@ apiRouter.post('/batches/:id/remove', authMiddleware, roleMiddleware(['COORDINAT
       return res.status(403).json({ error: 'Batch is frozen' });
     }
 
-    await db
-      .prepare('DELETE FROM batch_students WHERE batch_id = ? AND student_id = ?')
-      .bind(batchId, studentId)
-      .run();
+    await db.batch([
+      db.prepare('DELETE FROM batch_students WHERE batch_id = ? AND student_id = ?').bind(batchId, studentId),
+      ...bumpScopeStatements(db, [driveScope(batch.drive_id), SCOPE_TPO]),
+    ]);
 
     res.json({ success: true });
   } catch (err: any) {
@@ -2179,11 +2353,20 @@ apiRouter.post('/evaluations/bulk', authMiddleware, roleMiddleware(['HR', 'TPO']
       latestByStudent.set(studentId, action);
     }
 
+    // Chunked membership verification (replaces N+1 per-student queries)
     const students = Array.from(latestByStudent.keys());
-    const memberships = await Promise.all(students.map((studentId) =>
-      db.prepare('SELECT id FROM batch_students WHERE batch_id = ? AND student_id = ?').bind(batchId, studentId).first<any>()
-    ));
-    if (memberships.some((membership) => !membership)) {
+    const memberSet = new Set<string>();
+    for (const studentChunk of chunkArray(students)) {
+      const placeholders = studentChunk.map(() => '?').join(',');
+      const { results } = await db
+        .prepare(`SELECT student_id FROM batch_students WHERE batch_id = ? AND student_id IN (${placeholders})`)
+        .bind(batchId, ...studentChunk)
+        .all<{ student_id: string }>();
+      for (const row of results || []) {
+        memberSet.add(row.student_id);
+      }
+    }
+    if (memberSet.size !== students.length) {
       return res.status(400).json({ error: 'Every student must belong to the specified batch' });
     }
 
@@ -2196,6 +2379,7 @@ apiRouter.post('/evaluations/bulk', authMiddleware, roleMiddleware(['HR', 'TPO']
          VALUES (?, ?, ?, ?, ?, '', datetime('now'), ?)`
       ).bind(`eval_${batchId}_${studentId}`, batchId, batch.round_id, studentId, action, req.user?.username || 'HR');
     });
+    statements.push(...bumpScopeStatements(db, [driveScope(batch.drive_id), SCOPE_TPO]));
     await db.batch(statements);
     return res.json({ success: true, savedCount: latestByStudent.size });
   } catch (err: any) {
@@ -2230,25 +2414,30 @@ apiRouter.post('/evaluations', authMiddleware, roleMiddleware(['HR', 'TPO']), as
     }
 
     if (!action || action === 'NONE') {
-      await db.prepare('DELETE FROM evaluations WHERE batch_id = ? AND student_id = ?').bind(batchId, studentId).run();
+      await db.batch([
+        db.prepare('DELETE FROM evaluations WHERE batch_id = ? AND student_id = ?').bind(batchId, studentId),
+        ...bumpScopeStatements(db, [driveScope(batch.drive_id), SCOPE_TPO]),
+      ]);
       return res.json({ success: true, action: 'NONE' });
     }
 
-    await db
-      .prepare(
-        `INSERT OR REPLACE INTO evaluations (id, batch_id, round_id, student_id, action, notes, evaluated_at, evaluated_by)
-         VALUES (?, ?, ?, ?, ?, ?, datetime('now'), ?)`
-      )
-      .bind(
-        `eval_${batchId}_${studentId}`,
-        batchId,
-        effectiveRoundId,
-        studentId,
-        action,
-        notes || '',
-        req.user?.username || 'HR'
-      )
-      .run();
+    await db.batch([
+      db
+        .prepare(
+          `INSERT OR REPLACE INTO evaluations (id, batch_id, round_id, student_id, action, notes, evaluated_at, evaluated_by)
+           VALUES (?, ?, ?, ?, ?, ?, datetime('now'), ?)`
+        )
+        .bind(
+          `eval_${batchId}_${studentId}`,
+          batchId,
+          effectiveRoundId,
+          studentId,
+          action,
+          notes || '',
+          req.user?.username || 'HR'
+        ),
+      ...bumpScopeStatements(db, [driveScope(batch.drive_id), SCOPE_TPO]),
+    ]);
 
     res.json({ success: true, action });
   } catch (err: any) {
@@ -2285,7 +2474,7 @@ apiRouter.post('/batches/:id/submit', authMiddleware, roleMiddleware(['HR', 'TPO
 
     const evalMap = new Map(evals.map((e) => [e.student_id, e]));
 
-    // Find next round if not final
+    // Find next round if not final — fetch ONLY applications for students in this batch
     let nextRound: any = null;
     let appMap = new Map<string, string>();
     if (!isFinal && round) {
@@ -2294,16 +2483,33 @@ apiRouter.post('/batches/:id/submit', authMiddleware, roleMiddleware(['HR', 'TPO
         .bind(batch.drive_id, round.round_number + 1)
         .first<any>();
       if (nextRound) {
-        const { results: driveApps } = await db.prepare('SELECT id, student_id FROM applications WHERE drive_id = ?').bind(batch.drive_id).all<any>();
+        const { results: driveApps } = await db
+          .prepare(
+            `SELECT a.id, a.student_id
+             FROM applications a
+             INNER JOIN batch_students bs ON bs.drive_id = a.drive_id AND bs.student_id = a.student_id
+             WHERE bs.batch_id = ?`
+          )
+          .bind(batchId)
+          .all<any>();
         appMap = new Map((driveApps || []).map((a: any) => [a.student_id, a.id]));
       }
     }
 
+    // Parameterized chunked student lookup (eliminates string interpolation & respects D1 100-param limit)
     let studentMap = new Map<string, any>();
     if (isFinal && batchStudents.length > 0) {
-      const studentIdsList = batchStudents.map((b) => `'${b.student_id}'`).join(',');
-      const { results: studentsList } = await db.prepare(`SELECT id, roll_number, full_name, branch FROM students WHERE id IN (${studentIdsList})`).all<any>();
-      studentMap = new Map((studentsList || []).map((s: any) => [s.id, s]));
+      const studentIds = batchStudents.map((b) => b.student_id);
+      for (const idChunk of chunkArray(studentIds)) {
+        const placeholders = idChunk.map(() => '?').join(',');
+        const { results: studentsList } = await db
+          .prepare(`SELECT id, roll_number, full_name, branch FROM students WHERE id IN (${placeholders})`)
+          .bind(...idChunk)
+          .all<any>();
+        for (const s of studentsList || []) {
+          studentMap.set(s.id, s);
+        }
+      }
     }
 
     const hrUser = req.user?.username || 'HR';
@@ -2409,10 +2615,11 @@ apiRouter.post('/batches/:id/submit', authMiddleware, roleMiddleware(['HR', 'TPO
       }
     }
 
-    // Freeze batch (Rule 21)
+    // Freeze batch (Rule 21) and bump scoped revisions atomically
     atomicBatchStatements.push(
       db.prepare("UPDATE batches SET status = 'SUBMITTED', submitted_at = datetime('now'), submitted_by = ? WHERE id = ?")
-        .bind(hrUser, batchId)
+        .bind(hrUser, batchId),
+      ...bumpScopeStatements(db, [driveScope(batch.drive_id), SCOPE_TPO, isFinal ? SCOPE_PUBLIC : null])
     );
 
     // Execute entire submission atomically
@@ -2466,6 +2673,7 @@ apiRouter.get('/placements', async (req: Request, res: Response) => {
       sourceRoundId: p.source_round_id,
     }));
 
+    res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=30');
     res.json(mapped);
   } catch (err: any) {
     res.status(500).json({ error: err.message });
@@ -2522,6 +2730,7 @@ apiRouter.delete('/drives/:id/purge', authMiddleware, roleMiddleware(['TPO']), a
       db.prepare('DELETE FROM drive_credentials WHERE drive_id = ?').bind(driveId),
       db.prepare('DELETE FROM users WHERE drive_id = ?').bind(driveId),
       db.prepare('DELETE FROM drives WHERE id = ?').bind(driveId),
+      ...bumpScopeStatements(db, [SCOPE_PUBLIC, SCOPE_TPO, driveScope(driveId)]),
     ];
 
     await db.batch(purgeStatements);

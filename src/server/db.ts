@@ -6,7 +6,7 @@ import { generateSalt, hashPassword } from './crypto';
 // Generic database statement interface matching Cloudflare D1
 export interface DbStatement {
   bind(...params: any[]): DbStatement;
-  all<T = any>(): Promise<{ results: T[] }>;
+  all<T = any>(): Promise<{ results: T[]; meta?: any }>;
   first<T = any>(colName?: string): Promise<T | null>;
   run(): Promise<{ success: boolean; meta?: any }>;
 }
@@ -25,6 +25,10 @@ class LocalSqliteDatabase implements IronDatabase {
     this.db = new DatabaseSync(dbPath);
     this.db.exec('PRAGMA foreign_keys = ON;');
     this.db.exec('PRAGMA journal_mode = WAL;');
+    this.db.exec('PRAGMA busy_timeout = 5000;');
+    this.db.exec('PRAGMA synchronous = NORMAL;');
+    this.db.exec('PRAGMA cache_size = -64000;');
+    this.db.exec('PRAGMA temp_store = MEMORY;');
   }
 
   exec(sql: string): void {
@@ -41,10 +45,10 @@ class LocalSqliteDatabase implements IronDatabase {
         boundParams = params;
         return stmtObj;
       },
-      async all<T = any>(): Promise<{ results: T[] }> {
+      async all<T = any>(): Promise<{ results: T[]; meta?: any }> {
         const stmt = dbInstance.prepare(rawSql);
         const results = stmt.all(...boundParams) as T[];
-        return { results };
+        return { results, meta: { rows_read: results.length } };
       },
       async first<T = any>(colName?: string): Promise<T | null> {
         const stmt = dbInstance.prepare(rawSql);
@@ -56,7 +60,13 @@ class LocalSqliteDatabase implements IronDatabase {
       async run(): Promise<{ success: boolean; meta?: any }> {
         const stmt = dbInstance.prepare(rawSql);
         const info = stmt.run(...boundParams);
-        return { success: true, meta: info };
+        return {
+          success: true,
+          meta: {
+            changes: Number((info as any)?.changes ?? 0),
+            last_row_id: Number((info as any)?.lastInsertRowid ?? 0),
+          },
+        };
       },
     };
 
@@ -94,7 +104,7 @@ export function getDatabase(): IronDatabase {
   return globalDb;
 }
 
-// Initialize tables and seed database
+// Initialize clean fresh database from schema.sql and bootstrap default TPO account
 export async function initializeDatabase(db: IronDatabase): Promise<void> {
   const schemaPath = path.resolve(process.cwd(), 'schema.sql');
   if (fs.existsSync(schemaPath)) {
@@ -102,83 +112,8 @@ export async function initializeDatabase(db: IronDatabase): Promise<void> {
     db.exec(schemaSql);
   }
 
-  try {
-    db.exec('PRAGMA foreign_keys = ON;');
-  } catch (e) {}
+  db.exec('PRAGMA foreign_keys = ON;');
 
-  // Keep older local SQLite databases compatible with the authoritative Student Master schema.
-  try {
-    const columns = await db.prepare('PRAGMA table_info(students)').all<any>();
-    const names = new Set(columns.results.map((r: any) => r.name));
-    for (const [name, definition] of [
-      ['college', "TEXT NOT NULL DEFAULT ''"],
-      ['department', "TEXT NOT NULL DEFAULT ''"],
-      ['academic_year', "TEXT NOT NULL DEFAULT '2023-2027'"],
-      ['is_active', 'INTEGER NOT NULL DEFAULT 1'],
-    ] as Array<[string, string]>) {
-      if (!names.has(name)) {
-        db.exec(`ALTER TABLE students ADD COLUMN ${name} ${definition}`);
-      }
-    }
-  } catch (e) {
-    console.warn('Student schema compatibility check failed:', e);
-  }
-
-  // Applications table status column compatibility
-  try {
-    const columns = await db.prepare('PRAGMA table_info(applications)').all<any>();
-    const names = new Set(columns.results.map((r: any) => r.name));
-    if (!names.has('status')) {
-      db.exec("ALTER TABLE applications ADD COLUMN status TEXT NOT NULL DEFAULT 'APPLIED'");
-    }
-  } catch (e) {}
-
-  // Users table is_active & token_version column compatibility
-  try {
-    const columns = await db.prepare('PRAGMA table_info(users)').all<any>();
-    const names = new Set(columns.results.map((r: any) => r.name));
-    if (!names.has('is_active')) {
-      db.exec('ALTER TABLE users ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1');
-    }
-    if (!names.has('token_version')) {
-      db.exec('ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1');
-    }
-  } catch (e) {}
-
-  // Password change logs table compatibility
-  try {
-    db.exec(`
-      CREATE TABLE IF NOT EXISTS password_change_logs (
-        id TEXT PRIMARY KEY,
-        user_id TEXT NOT NULL,
-        username TEXT NOT NULL,
-        ip_address TEXT,
-        user_agent TEXT,
-        status TEXT NOT NULL DEFAULT 'SUCCESS',
-        created_at TEXT NOT NULL DEFAULT (datetime('now')),
-        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-      );
-      CREATE INDEX IF NOT EXISTS idx_pwd_logs_user ON password_change_logs(user_id);
-      CREATE INDEX IF NOT EXISTS idx_pwd_logs_created ON password_change_logs(created_at);
-    `);
-  } catch (e) {}
-
-  // Ensure UNIQUE index on rounds(drive_id, round_number)
-  try {
-    db.exec(`
-      DELETE FROM rounds
-      WHERE id NOT IN (
-        SELECT MIN(id)
-        FROM rounds
-        GROUP BY drive_id, round_number
-      );
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_rounds_drive_round_number ON rounds(drive_id, round_number);
-    `);
-  } catch (e) {
-    // Already enforced or index exists
-  }
-
-  // 1. Check if TPO admin exists
   const existingTpo = await db
     .prepare('SELECT id FROM users WHERE username = ?')
     .bind('Tpo_admin')
@@ -190,30 +125,10 @@ export async function initializeDatabase(db: IronDatabase): Promise<void> {
 
     await db
       .prepare(
-        `INSERT INTO users (id, username, password_hash, salt, role, full_name, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, datetime('now'))`
+        `INSERT INTO users (id, username, password_hash, salt, role, full_name, is_active, token_version, created_at)
+         VALUES (?, ?, ?, ?, 'TPO', 'Head of Training & Placement', 1, 1, datetime('now'))`
       )
-      .bind(
-        'usr_tpo_admin',
-        'Tpo_admin',
-        tpoHash,
-        tpoSalt,
-        'TPO',
-        'Head of Training & Placement'
-      )
+      .bind('usr_tpo_admin', 'Tpo_admin', tpoHash, tpoSalt)
       .run();
-  }
-
-  // 2. Student Master DB and Recruitment Drives are authoritative and created only by TPO.
-  // Purge any legacy sample mock drives that may exist in older database files
-  try {
-    const mockIds = ['drv_google', 'drv_tcs', 'drv_microsoft', 'drv_accenture'];
-    for (const mId of mockIds) {
-      await db.prepare('DELETE FROM drives WHERE id = ?').bind(mId).run();
-      await db.prepare('DELETE FROM users WHERE drive_id = ?').bind(mId).run();
-      await db.prepare('DELETE FROM drive_credentials WHERE drive_id = ?').bind(mId).run();
-    }
-  } catch (err) {
-    // Ignore if tables don't exist yet
   }
 }

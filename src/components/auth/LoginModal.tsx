@@ -1,7 +1,15 @@
 import React, { useState } from 'react';
 import { Modal } from '../common/Modal';
 import { User, Drive } from '../../types';
-import { ShieldCheck, UserCheck, Briefcase, Lock, User as UserIcon, Loader2, AlertTriangle } from 'lucide-react';
+import {
+  ShieldCheck,
+  UserCheck,
+  Briefcase,
+  Lock,
+  User as UserIcon,
+  Loader2,
+  AlertTriangle,
+} from 'lucide-react';
 import { api } from '../../services/api';
 
 interface LoginModalProps {
@@ -41,7 +49,6 @@ export const LoginModal: React.FC<LoginModalProps> = ({
     const cleanPass = password.trim();
 
     try {
-      // Real backend authentication via Cloudflare Worker / Express SQLite DB
       const result = await api.auth.login(cleanUser, cleanPass);
       onLoginSuccess(result.user);
       setUsername('');
@@ -59,19 +66,23 @@ export const LoginModal: React.FC<LoginModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title="Staff & Recruiter Authentication"
-      subtitle="Sign in to access your dashboard"
+      subtitle="Sign in to access your authorized workspace"
       maxWidth="max-w-md"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Role Toggle Selector */}
-        <div className="grid grid-cols-3 gap-1 bg-zinc-100 p-1 rounded">
+        <div
+          role="group"
+          aria-label="Select account role"
+          className="grid grid-cols-3 gap-1 bg-[var(--color-page)] border border-[var(--color-border)] p-1 rounded-lg"
+        >
           <button
             type="button"
             onClick={() => handleRoleSelect('TPO')}
-            className={`py-1.5 text-xs font-medium rounded transition-colors flex items-center justify-center gap-1.5 ${
+            className={`py-2 text-xs font-medium rounded-md transition-colors flex items-center justify-center gap-1.5 ${
               selectedRole === 'TPO'
-                ? 'bg-white text-zinc-950 shadow-xs'
-                : 'text-zinc-600 hover:text-zinc-950'
+                ? 'bg-[var(--color-forest)] text-white shadow-xs'
+                : 'text-[var(--color-text-secondary)] hover:text-[var(--color-forest)]'
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
@@ -80,10 +91,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           <button
             type="button"
             onClick={() => handleRoleSelect('COORDINATOR')}
-            className={`py-1.5 text-xs font-medium rounded transition-colors flex items-center justify-center gap-1.5 ${
+            className={`py-2 text-xs font-medium rounded-md transition-colors flex items-center justify-center gap-1.5 ${
               selectedRole === 'COORDINATOR'
-                ? 'bg-white text-zinc-950 shadow-xs'
-                : 'text-zinc-600 hover:text-zinc-950'
+                ? 'bg-[var(--color-forest)] text-white shadow-xs'
+                : 'text-[var(--color-text-secondary)] hover:text-[var(--color-forest)]'
             }`}
           >
             <UserCheck className="w-3.5 h-3.5" />
@@ -92,10 +103,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           <button
             type="button"
             onClick={() => handleRoleSelect('HR')}
-            className={`py-1.5 text-xs font-medium rounded transition-colors flex items-center justify-center gap-1.5 ${
+            className={`py-2 text-xs font-medium rounded-md transition-colors flex items-center justify-center gap-1.5 ${
               selectedRole === 'HR'
-                ? 'bg-white text-zinc-950 shadow-xs'
-                : 'text-zinc-600 hover:text-zinc-950'
+                ? 'bg-[var(--color-forest)] text-white shadow-xs'
+                : 'text-[var(--color-text-secondary)] hover:text-[var(--color-forest)]'
             }`}
           >
             <Briefcase className="w-3.5 h-3.5" />
@@ -104,58 +115,60 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         </div>
 
         {sessionNotice && (
-          <div className="p-3 text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <div className="p-3 text-xs bg-[#FBF6E6] border border-[#E2D5B3] text-[#5C441B] rounded-lg flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-[#9A783F] shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold text-amber-950">Session Notice</p>
-              <p className="mt-0.5">{sessionNotice}</p>
+              <p className="font-semibold text-[#4A3512]">Session Notice</p>
+              <p className="mt-0.5 leading-relaxed">{sessionNotice}</p>
             </div>
           </div>
         )}
 
         {error && (
-          <div className="p-3 text-xs bg-rose-50 border border-rose-200 text-rose-800 rounded flex items-start gap-2">
-            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <div className="p-3 text-xs bg-rose-50 border border-rose-200 text-rose-900 rounded-lg flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
             <div className="flex-1">
               <p className="font-medium">{error}</p>
             </div>
           </div>
         )}
 
-        {/* Username */}
         <div>
-          <label className="block text-xs font-medium text-zinc-700 mb-1">
+          <label className="block text-xs font-medium text-[var(--color-text-primary)] mb-1">
             Username
           </label>
           <div className="relative">
-            <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-zinc-400">
+            <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-[var(--color-text-secondary)]">
               <UserIcon className="w-4 h-4" />
             </span>
             <input
               type="text"
               required
+              autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               placeholder="Enter username"
-              className="w-full pl-9 pr-3 py-1.5 text-xs border border-zinc-300 rounded font-mono focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900"
+              className="iron-input w-full pl-9 pr-3 py-2 text-xs font-mono"
             />
           </div>
         </div>
 
-        {/* Password */}
         <div>
-          <label className="block text-xs font-medium text-zinc-700 mb-1">Password</label>
+          <label className="block text-xs font-medium text-[var(--color-text-primary)] mb-1">
+            Password
+          </label>
           <div className="relative">
-            <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-zinc-400">
+            <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-[var(--color-text-secondary)]">
               <Lock className="w-4 h-4" />
             </span>
             <input
               type="password"
               required
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Enter password"
-              className="w-full pl-9 pr-3 py-1.5 text-xs border border-zinc-300 rounded font-mono focus:outline-none focus:ring-1 focus:ring-zinc-900 focus:border-zinc-900"
+              className="iron-input w-full pl-9 pr-3 py-2 text-xs font-mono"
             />
           </div>
         </div>
@@ -163,7 +176,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         <button
           type="submit"
           disabled={isLoading}
-          className="w-full mt-2 py-2 px-4 text-xs font-medium text-white bg-zinc-950 hover:bg-zinc-800 disabled:bg-zinc-400 rounded transition-colors flex items-center justify-center gap-2"
+          className="iron-btn-primary w-full mt-2 py-2.5 px-4 text-xs flex items-center justify-center gap-2"
         >
           {isLoading ? (
             <>
@@ -171,7 +184,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               <span>Verifying credentials...</span>
             </>
           ) : (
-            <span>Sign In as {selectedRole === 'TPO' ? 'TPO Admin' : selectedRole === 'COORDINATOR' ? 'Coordinator' : 'Company HR'}</span>
+            <span>
+              Sign In as{' '}
+              {selectedRole === 'TPO'
+                ? 'TPO Admin'
+                : selectedRole === 'COORDINATOR'
+                ? 'Coordinator'
+                : 'Company HR'}
+            </span>
           )}
         </button>
       </form>

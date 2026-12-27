@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Github, ExternalLink } from 'lucide-react';
-import { User, Drive } from './types';
+import { User } from './types';
 import { ironStorage } from './services/storage';
 import { api } from './services/api';
 import { Header } from './components/layout/Header';
+import { TpoSidebar } from './components/layout/TpoSidebar';
 import iconSrc from './icon.svg';
 import { LoginModal } from './components/auth/LoginModal';
 import { PublicHome } from './components/public/PublicHome';
@@ -17,6 +18,8 @@ import { TpoDataExpiry } from './components/tpo/TpoDataExpiry';
 import { TpoSecurity } from './components/tpo/TpoSecurity';
 import { CoordinatorView } from './components/coordinator/CoordinatorView';
 import { HrEvaluationView } from './components/hr/HrEvaluationView';
+
+const FOCUS_SYNC_MIN_INTERVAL_MS = 15_000;
 
 export default function App() {
   const [currentUser, setCurrentUser] = useState<User | null>(() => {
@@ -47,28 +50,72 @@ export default function App() {
   const [isLoginOpen, setIsLoginOpen] = useState(false);
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
+  const [isTpoSidebarCollapsed, setIsTpoSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('iron_tpo_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [isTpoDrawerOpen, setIsTpoDrawerOpen] = useState(false);
+
+  const handleToggleTpoSidebar = () => {
+    setIsTpoSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('iron_tpo_sidebar_collapsed', next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const handleRefresh = () => {
     ironStorage.syncWithBackend().catch(() => {});
     setRefreshTick((prev) => prev + 1);
   };
 
-  // Real-time backend sync & auto-refresh listener (smooth, non-disruptive)
+  // Adaptive jittered background sync with visibility pause, error backoff, and focus throttle
   useEffect(() => {
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
+
+    const scheduleNextSync = () => {
+      if (cancelled) return;
+      if (timeoutId) clearTimeout(timeoutId);
+      const delayMs = ironStorage.getNextPollDelayMs();
+      timeoutId = setTimeout(async () => {
+        if (cancelled) return;
+        if (document.visibilityState === 'visible') {
+          await ironStorage.syncWithBackend().catch(() => {});
+        }
+        scheduleNextSync();
+      }, delayMs);
+    };
+
     // Initial sync on mount
-    ironStorage.syncWithBackend().catch(() => {});
+    ironStorage
+      .syncWithBackend()
+      .catch(() => {})
+      .finally(() => {
+        scheduleNextSync();
+      });
 
-    // Periodic background sync interval (25s) with conditional 304 ETag caching
-    const syncInterval = setInterval(() => {
-      ironStorage.syncWithBackend().catch(() => {});
-    }, 25000);
-
-    // Fast sync upon tab visibility or window focus
+    // Throttled sync when returning to tab or focusing window
     const handleFocusOrVisible = () => {
-      if (document.visibilityState === 'visible') {
-        ironStorage.syncWithBackend().catch(() => {});
+      if (document.visibilityState !== 'visible') return;
+      const elapsed = Date.now() - ironStorage.getLastSyncAttemptAt();
+      if (elapsed >= FOCUS_SYNC_MIN_INTERVAL_MS) {
+        ironStorage
+          .syncWithBackend()
+          .catch(() => {})
+          .finally(() => {
+            scheduleNextSync();
+          });
       }
     };
+
     window.addEventListener('focus', handleFocusOrVisible);
     document.addEventListener('visibilitychange', handleFocusOrVisible);
 
@@ -78,25 +125,30 @@ export default function App() {
     });
 
     // Listen for session revocation / deactivated drive session termination events
-    const handleSessionExpired = (e: any) => {
-      const msg = e.detail?.message || 'Your session has ended because this drive has been marked as completed or cancelled.';
+    const handleSessionExpired = (e: CustomEvent<{ message?: string }>) => {
+      const msg =
+        e.detail?.message ||
+        'Your session has ended because this drive has been marked as completed or cancelled.';
+      ironStorage.resetSyncState();
       setSessionNotice(msg);
       setCurrentUser(null);
       setCurrentView('public-drives');
       setIsLoginOpen(true);
     };
-    window.addEventListener('iron:session-expired', handleSessionExpired);
+    window.addEventListener('iron:session-expired', handleSessionExpired as EventListener);
 
     return () => {
-      clearInterval(syncInterval);
+      cancelled = true;
+      if (timeoutId) clearTimeout(timeoutId);
       window.removeEventListener('focus', handleFocusOrVisible);
       document.removeEventListener('visibilitychange', handleFocusOrVisible);
-      window.removeEventListener('iron:session-expired', handleSessionExpired);
+      window.removeEventListener('iron:session-expired', handleSessionExpired as EventListener);
       unsubscribe();
     };
   }, []);
 
   const handleLoginSuccess = (user: User) => {
+    ironStorage.resetSyncState();
     setCurrentUser(user);
     sessionStorage.setItem('iron_active_user', JSON.stringify(user));
     if (user.role === 'TPO') {
@@ -106,15 +158,17 @@ export default function App() {
     } else if (user.role === 'HR') {
       setCurrentView('hr-dashboard');
     }
+    ironStorage.syncWithBackend().catch(() => {});
   };
 
   const handleLogout = () => {
-    // M7 Fix: Purge session token and user identity completely
     api.auth.logout();
+    ironStorage.resetSyncState();
     setCurrentUser(null);
     sessionStorage.removeItem('iron_active_user');
     sessionStorage.removeItem('iron_auth_token');
     setCurrentView('public-drives');
+    ironStorage.syncWithBackend().catch(() => {});
   };
 
   const handleNavigate = (view: string, driveId?: string) => {
@@ -122,30 +176,52 @@ export default function App() {
       setSelectedAnalyticsDriveId(driveId);
     }
     setCurrentView(view);
+    setIsTpoDrawerOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Safe drive lookup
   const drives = ironStorage.getDrives();
+  const isTpo = currentUser?.role === 'TPO';
+  const mainBottomPad = isTpo
+    ? 'pb-24 lg:pb-8'
+    : currentUser?.role === 'HR'
+    ? 'pb-8'
+    : 'pb-24 md:pb-8';
 
   return (
-    <div className="app-frame min-h-screen flex flex-col font-sans text-zinc-950">
-      {/* Universal Top Bar */}
+    <div className="min-h-screen flex flex-col bg-[var(--color-page)] font-sans text-[var(--color-text-primary)]">
+      {/* Slim Detached Floating Top Bar */}
       <Header
         currentUser={currentUser}
         currentView={currentView}
         onNavigate={handleNavigate}
         onOpenLogin={() => setIsLoginOpen(true)}
         onLogout={handleLogout}
+        onOpenTpoDrawer={isTpo ? () => setIsTpoDrawerOpen(true) : undefined}
       />
 
-      {/* Main Content Area */}
-      <main
-        className={`app-main flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 ${
-          currentUser ? 'app-admin' : 'app-public'
+      {/* Main Workspace Frame (TPO gets detached Left Sidebar; Public/Coordinator/HR get full clean canvas) */}
+      <div
+        className={`flex-1 w-full max-w-[1440px] mx-auto px-3.5 sm:px-6 lg:px-8 pt-5 sm:pt-6 ${mainBottomPad} ${
+          isTpo ? 'flex items-start gap-5 lg:gap-6' : ''
         }`}
       >
-        {/* ABOUT VIEW (Available to all users) */}
-        {currentView === 'about' && <AboutIron />}
+        {isTpo && currentUser && (
+          <TpoSidebar
+            currentUser={currentUser}
+            currentView={currentView}
+            collapsed={isTpoSidebarCollapsed}
+            onToggleCollapse={handleToggleTpoSidebar}
+            onNavigate={handleNavigate}
+            onLogout={handleLogout}
+            isMobileOpen={isTpoDrawerOpen}
+            onCloseMobile={() => setIsTpoDrawerOpen(false)}
+          />
+        )}
+
+        <main className="app-main flex-1 min-w-0 w-full">
+          {/* ABOUT VIEW (Available to all users) */}
+          {currentView === 'about' && <AboutIron />}
 
         {/* PUBLIC VIEWS */}
         {!currentUser && currentView !== 'about' && (
@@ -197,22 +273,31 @@ export default function App() {
 
         {/* COORDINATOR VIEWS */}
         {currentUser && currentUser.role === 'COORDINATOR' && currentView !== 'about' && (
-          <CoordinatorView currentUser={currentUser} onRefresh={handleRefresh} refreshTick={refreshTick} />
+          <CoordinatorView
+            currentUser={currentUser}
+            onRefresh={handleRefresh}
+            refreshTick={refreshTick}
+          />
         )}
 
         {/* COMPANY HR VIEWS */}
         {currentUser && currentUser.role === 'HR' && currentView !== 'about' && (
-          <HrEvaluationView currentUser={currentUser} onRefresh={handleRefresh} refreshTick={refreshTick} />
+          <HrEvaluationView
+            currentUser={currentUser}
+            onRefresh={handleRefresh}
+            refreshTick={refreshTick}
+          />
         )}
-      </main>
+        </main>
+      </div>
 
       {/* Minimal Footer */}
-      <footer className="app-footer border-t border-zinc-200 bg-white py-6 text-xs text-zinc-500">
+      <footer className="hidden md:block border-t border-[var(--color-border)] bg-[var(--color-surface)] py-6 text-xs text-[var(--color-text-secondary)]">
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-2">
             <img src={iconSrc} alt="IRON Logo" className="h-4 w-4" />
-            <span className="font-bold tracking-tight text-zinc-950">IRON</span>
-            <span>·</span>
+            <span className="font-bold tracking-tight text-[var(--color-forest)]">IRON</span>
+            <span className="text-[var(--color-bronze)]" aria-hidden="true">·</span>
             <span>Integrated Recruitment Operations Navigator</span>
           </div>
 
@@ -221,16 +306,17 @@ export default function App() {
               href="https://github.com/byrohithreddy/I-R-O-N"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 font-medium text-zinc-700 hover:text-emerald-900 transition-colors"
+              className="inline-flex items-center gap-1.5 font-medium text-[var(--color-text-primary)] hover:text-[var(--color-forest)] transition-colors"
             >
-              <Github className="w-3.5 h-3.5" />
+              <Github className="w-3.5 h-3.5 text-[var(--color-moss)]" />
               <span>System Architecture</span>
-              <ExternalLink className="w-3 h-3 text-zinc-400" />
+              <ExternalLink className="w-3 h-3 text-[var(--color-text-secondary)]" />
             </a>
-            <span>·</span>
+            <span className="text-[var(--color-border)]" aria-hidden="true">·</span>
             <button
+              type="button"
               onClick={() => handleNavigate('about')}
-              className="hover:text-zinc-900 transition-colors"
+              className="hover:text-[var(--color-forest)] transition-colors"
             >
               About IRON
             </button>

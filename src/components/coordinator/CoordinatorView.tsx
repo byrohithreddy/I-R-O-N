@@ -401,7 +401,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
 
   if (!assignedDrive) {
     return (
-      <div className="p-8 text-center text-xs text-zinc-500">
+      <div className="p-8 text-center text-xs text-[#525E54]">
         No drive assigned to this coordinator account.
       </div>
     );
@@ -410,23 +410,23 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
   return (
     <div className="space-y-6">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-200 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#DDE3DA] pb-4">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-zinc-950">
+            <h1 className="text-xl font-bold tracking-tight text-[#395144]">
               Coordinator Console: {assignedDrive.companyName}
             </h1>
             <StatusBadge status={assignedDrive.status} />
           </div>
-          <p className="text-xs text-zinc-500 mt-1">
-            Drive Date: <span className="font-mono text-zinc-900">{assignedDrive.driveDate}</span> · Venue: {assignedDrive.location} · Package: {assignedDrive.package}
+          <p className="text-xs text-[#525E54] mt-1">
+            Drive Date: <span className="font-mono text-[#1F2B24]">{assignedDrive.driveDate}</span> · Venue: {assignedDrive.location} · Package: {assignedDrive.package}
           </p>
         </div>
       </div>
 
       {/* Round Selection Tabs */}
       <div className="space-y-2">
-        <label className="text-xs font-semibold text-zinc-700">Recruitment Rounds:</label>
+        <label className="text-xs font-semibold text-[#3E4A40]">Recruitment Rounds:</label>
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
           {rounds.map((rnd) => {
             const count = ironStorage.getCandidates(rnd.id).length;
@@ -441,18 +441,18 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                 }}
                 className={`px-3.5 py-2 text-xs rounded border transition-colors flex items-center gap-2 whitespace-nowrap ${
                   isSelected
-                    ? 'bg-zinc-950 text-white border-zinc-950 font-semibold'
-                    : 'bg-white text-zinc-700 border-zinc-300 hover:bg-zinc-50'
+                    ? 'bg-[#395144] text-white border-[#395144] font-semibold'
+                    : 'bg-white text-[#3E4A40] border-[#CBD4C7] hover:bg-[#F6F7F4]'
                 }`}
               >
                 <span>{rnd.roundName}</span>
-                <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono ${
-                  isSelected ? 'bg-zinc-800 text-zinc-200' : 'bg-zinc-100 text-zinc-600'
+                <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono tabular-nums ${
+                  isSelected ? 'bg-[#4E6C50] text-[#F0EBCE]' : 'bg-[#EEF1EC] text-[#525E54]'
                 }`}>
                   {count} candidates
                 </span>
                 {rnd.isFinalRound && (
-                  <span className="text-[10px] text-amber-400">★ Final</span>
+                  <span className="text-[10px] text-[#D8BE8A]">★ Final</span>
                 )}
               </button>
             );
@@ -465,7 +465,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
         {/* Left Column: Batches List */}
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-xs font-semibold text-zinc-900 uppercase tracking-wider">
+            <h2 className="text-xs font-semibold text-[#1F2B24] uppercase tracking-wider">
               Batches in {selectedRound?.roundName}
             </h2>
             <button
@@ -477,7 +477,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                 setBatchError(null);
                 setIsCreateBatchOpen(true);
               }}
-              className="inline-flex items-center gap-1 text-xs font-medium text-zinc-900 hover:text-zinc-600 hover:underline"
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#1F2B24] hover:text-[#525E54] hover:underline"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>New Batch</span>
@@ -486,7 +486,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
 
           <div className="space-y-2">
             {batches.length === 0 ? (
-              <div className="p-6 text-center text-xs text-zinc-400 border border-dashed border-zinc-300 rounded">
+              <div className="p-6 text-center text-xs text-[#6B776D] border border-dashed border-[#CBD4C7] rounded">
                 No batches created for this round. Click "New Batch" to begin student distribution.
               </div>
             ) : (
@@ -503,18 +503,18 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                     onClick={() => setActiveBatchId(b.id)}
                     className={`p-3.5 rounded border cursor-pointer transition-all ${
                       isSelected
-                        ? 'border-zinc-950 bg-zinc-50 shadow-xs'
-                        : 'border-zinc-200 bg-white hover:border-zinc-400'
+                        ? 'border-[#395144] bg-[#F6F7F4] shadow-xs'
+                        : 'border-[#DDE3DA] bg-white hover:border-[#AAB7A6]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2 mb-1.5">
                       <div className="flex items-center gap-1.5">
-                        {isSubmitted && <Lock className="w-3.5 h-3.5 text-zinc-600 shrink-0" />}
-                        <span className="font-semibold text-xs text-zinc-950">{b.batchName}</span>
+                        {isSubmitted && <Lock className="w-3.5 h-3.5 text-[#525E54] shrink-0" />}
+                        <span className="font-semibold text-xs text-[#395144]">{b.batchName}</span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         {isSubmitted ? (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-bold text-zinc-800 bg-zinc-200 border border-zinc-300">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-bold text-[#1F2B24] bg-[#E2E7DF] border border-[#CBD4C7]">
                             FROZEN
                           </span>
                         ) : (
@@ -527,7 +527,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                               e.stopPropagation();
                               setDeleteBatchCandidate(b);
                             }}
-                            className="text-zinc-400 hover:text-rose-600 p-0.5"
+                            className="text-[#6B776D] hover:text-rose-600 p-0.5"
                             title="Delete Batch"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -536,20 +536,20 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between text-[11px] text-zinc-500 font-mono">
+                    <div className="flex items-center justify-between text-[11px] text-[#525E54] font-mono">
                       <span>
                         Capacity: {b.capacityType === 'LIMITED' ? `${bStudents.length} / ${b.capacity}` : `${bStudents.length} / Unlimited`}
                       </span>
                       {isFull && !isSubmitted && (
-                        <span className="text-amber-700 font-semibold uppercase">Full</span>
+                        <span className="text-[#765B30] font-semibold uppercase">Full</span>
                       )}
                     </div>
 
                     {/* Quick Outcome Counts for Frozen Batches */}
                     {isSubmitted && bOutcomes && (
-                      <div className="mt-2 pt-2 border-t border-zinc-200 flex items-center justify-between text-[11px] font-mono">
+                      <div className="mt-2 pt-2 border-t border-[#DDE3DA] flex items-center justify-between text-[11px] font-mono">
                         <span className="text-emerald-700 font-bold">{bOutcomes.selected} Selected</span>
-                        <span className="text-amber-700 font-bold">{bOutcomes.hold} Hold</span>
+                        <span className="text-[#765B30] font-bold">{bOutcomes.hold} Hold</span>
                         <span className="text-rose-700 font-bold">{bOutcomes.rejected} Rejected</span>
                       </div>
                     )}
@@ -563,23 +563,23 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
         {/* Right Column: Active Batch Details & Assigned Students */}
         <div className="md:col-span-2 space-y-4">
           {activeBatch ? (
-            <div className="border border-zinc-200 bg-white rounded-lg p-5 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-zinc-200 pb-3">
+            <div className="border border-[#DDE3DA] bg-white rounded-lg p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#DDE3DA] pb-3">
                 <div>
                   <div className="flex items-center gap-2">
                     {activeBatch.status === 'SUBMITTED' && (
-                      <Lock className="w-4 h-4 text-zinc-700 shrink-0" />
+                      <Lock className="w-4 h-4 text-[#3E4A40] shrink-0" />
                     )}
-                    <h3 className="text-base font-bold text-zinc-950">{activeBatch.batchName}</h3>
+                    <h3 className="text-base font-bold text-[#395144]">{activeBatch.batchName}</h3>
                     {activeBatch.status === 'SUBMITTED' ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold text-zinc-900 bg-zinc-200 border border-zinc-300">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold text-[#1F2B24] bg-[#E2E7DF] border border-[#CBD4C7]">
                         FROZEN / SUBMITTED
                       </span>
                     ) : (
                       <StatusBadge status={activeBatch.status} />
                     )}
                   </div>
-                  <p className="text-xs text-zinc-500 font-mono mt-0.5">
+                  <p className="text-xs text-[#525E54] font-mono mt-0.5">
                     {activeBatch.capacityType === 'LIMITED'
                       ? `Capacity: ${currentBatchStudents.length} of ${activeBatch.capacity} allocated`
                       : `Capacity: ${currentBatchStudents.length} allocated (No limit)`}
@@ -590,14 +590,14 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                   <button
                     type="button"
                     onClick={handleOpenAssignModal}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-zinc-950 hover:bg-zinc-800 rounded transition-colors self-start sm:self-auto"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#395144] hover:bg-[#4E6C50] rounded transition-colors self-start sm:self-auto"
                   >
                     <UserPlus className="w-3.5 h-3.5" />
                     <span>Assign Students</span>
                   </button>
                 ) : (
-                  <div className="p-1.5 px-3 bg-zinc-100 border border-zinc-300 rounded text-xs font-semibold text-zinc-700 flex items-center gap-1.5 self-start sm:self-auto">
-                    <Lock className="w-3.5 h-3.5 text-zinc-600" />
+                  <div className="p-1.5 px-3 bg-[#EEF1EC] border border-[#CBD4C7] rounded text-xs font-semibold text-[#3E4A40] flex items-center gap-1.5 self-start sm:self-auto">
+                    <Lock className="w-3.5 h-3.5 text-[#525E54]" />
                     <span>READ-ONLY (EVALUATED BY HR)</span>
                   </div>
                 )}
@@ -607,18 +607,18 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
               {activeBatch.status === 'SUBMITTED' && (() => {
                 const outcomes = getBatchOutcomes(activeBatch.id);
                 return (
-                  <div className="p-4 bg-zinc-50 border border-zinc-300 rounded-lg space-y-3">
+                  <div className="p-4 bg-[#F6F7F4] border border-[#CBD4C7] rounded-lg space-y-3">
                     <div className="flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2 text-zinc-950 font-bold">
-                        <Lock className="w-4 h-4 text-zinc-800" />
+                      <div className="flex items-center gap-2 text-[#395144] font-bold">
+                        <Lock className="w-4 h-4 text-[#1F2B24]" />
                         <span>BATCH FROZEN & LOCKED</span>
                       </div>
-                      <span className="text-[11px] font-mono text-zinc-500">
+                      <span className="text-[11px] font-mono text-[#525E54]">
                         Submitted: {activeBatch.submittedAt ? formatIstTimestamp(activeBatch.submittedAt, { hour: '2-digit', minute: '2-digit' }) : 'Official HR Record'}
                       </span>
                     </div>
 
-                    <p className="text-xs text-zinc-600 leading-relaxed">
+                    <p className="text-xs text-[#525E54] leading-relaxed">
                       Company HR has submitted this batch. Candidate results have been permanently recorded in the database.
                       The breakdown below reflects the official status of all assigned candidates:
                     </p>
@@ -628,16 +628,16 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                         <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
                           Selected (Next Stage / Placed)
                         </span>
-                        <span className="font-mono text-2xl font-extrabold text-emerald-900 mt-0.5">
+                        <span className="font-mono text-2xl font-extrabold text-[#395144] mt-0.5">
                           {outcomes.selected}
                         </span>
                       </div>
 
-                      <div className="p-3 bg-amber-50/70 border border-amber-300 rounded-lg flex flex-col items-center justify-center text-center">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-amber-800">
+                      <div className="p-3 bg-[#FBF6E6] border border-[#CBB682] rounded-lg flex flex-col items-center justify-center text-center">
+                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#6A4F22]">
                           Hold (Carried to Next Round)
                         </span>
-                        <span className="font-mono text-2xl font-extrabold text-amber-900 mt-0.5">
+                        <span className="font-mono text-2xl font-extrabold text-[#5C441B] mt-0.5">
                           {outcomes.hold}
                         </span>
                       </div>
@@ -657,10 +657,10 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
 
               {/* Assigned Students Table with Pagination & Search */}
               <div className="space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-zinc-50 p-2.5 rounded-lg border border-zinc-200">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#F6F7F4] p-2.5 rounded-lg border border-[#DDE3DA]">
                   <div className="flex items-center gap-2 w-full sm:w-64">
                     <div className="relative w-full">
-                      <span className="absolute inset-y-0 left-0 flex items-center pl-2.5 pointer-events-none text-zinc-400">
+                      <span className="absolute inset-y-0 left-0 flex items-center pl-2.5 pointer-events-none text-[#6B776D]">
                         <Search className="w-3.5 h-3.5" />
                       </span>
                       <input
@@ -668,23 +668,23 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                         placeholder="Search allocated students..."
                         value={batchSearchTerm}
                         onChange={(e) => setBatchSearchTerm(e.target.value)}
-                        className="w-full pl-8 pr-3 py-1 text-xs border border-zinc-300 rounded focus:outline-none focus:ring-1 focus:ring-zinc-900 bg-white"
+                        className="w-full pl-8 pr-3 py-1 text-xs border border-[#CBD4C7] rounded focus:outline-none focus:ring-1 focus:ring-[#4E6C50] bg-white"
                       />
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between sm:justify-end gap-3 text-xs text-zinc-600">
+                  <div className="flex items-center justify-between sm:justify-end gap-3 text-xs text-[#525E54]">
                     <div className="font-mono text-[11px]">
-                      Showing <strong className="text-zinc-900">{totalBatchStudents === 0 ? 0 : batchStartIndex + 1}–{batchEndIndex}</strong> of{' '}
-                      <strong className="text-zinc-900">{totalBatchStudents.toLocaleString()}</strong>
+                      Showing <strong className="text-[#1F2B24]">{totalBatchStudents === 0 ? 0 : batchStartIndex + 1}–{batchEndIndex}</strong> of{' '}
+                      <strong className="text-[#1F2B24]">{totalBatchStudents.toLocaleString()}</strong>
                     </div>
 
                     <div className="flex items-center gap-1">
-                      <span className="text-zinc-400 text-[10px]">Rows:</span>
+                      <span className="text-[#6B776D] text-[10px]">Rows:</span>
                       <select
                         value={batchPageSize}
                         onChange={(e) => setBatchPageSize(Number(e.target.value))}
-                        className="px-1.5 py-0.5 text-xs border border-zinc-300 rounded bg-white font-mono focus:outline-none focus:ring-1 focus:ring-zinc-900"
+                        className="px-1.5 py-0.5 text-xs border border-[#CBD4C7] rounded bg-white font-mono focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
                       >
                         <option value={25}>25</option>
                         <option value={50}>50</option>
@@ -695,15 +695,70 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                 </div>
 
                 {filteredBatchStudents.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-zinc-400 border border-dashed border-zinc-200 rounded">
+                  <div className="py-8 text-center text-xs text-[#6B776D] border border-dashed border-[#DDE3DA] rounded">
                     {currentBatchStudents.length === 0
                       ? 'No students currently assigned to this batch. Click "Assign Students" to add candidates.'
                       : 'No allocated students matched your search criteria.'}
                   </div>
                 ) : (
-                  <div className="border border-zinc-200 rounded overflow-x-auto">
-                    <table className="w-full text-left text-xs min-w-[800px]">
-                      <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-600 font-semibold uppercase tracking-wider text-[11px]">
+                  <>
+                    {/* Mobile Batch Candidate Cards */}
+                    <div className="space-y-2 md:hidden">
+                      {paginatedBatchStudents.map((bs) => {
+                        const s = studentMap.get(bs.studentId);
+                        const isSubmitted = activeBatch.status === 'SUBMITTED';
+                        const outcome = isSubmitted ? getStudentOutcome(activeBatch.id, bs.studentId) : null;
+                        return (
+                          <div
+                            key={bs.id}
+                            className={`rounded-xl border border-[#DDE3DA] p-3 flex items-center justify-between gap-2 ${
+                              isSubmitted
+                                ? outcome === 'SELECTED'
+                                  ? 'bg-emerald-50/70'
+                                  : outcome === 'HOLD'
+                                  ? 'bg-[#FBF6E6]'
+                                  : 'bg-rose-50/70'
+                                : 'bg-white'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="font-mono text-xs font-bold text-[#395144]">{s?.rollNumber}</div>
+                              <div className="text-xs font-semibold text-[#1F2B24] truncate">{s?.fullName}</div>
+                              <div className="text-[11px] text-[#525E54]">
+                                {s?.branch} · <span className="font-mono">{s?.cgpa.toFixed(2)}</span>
+                              </div>
+                            </div>
+                            <div className="shrink-0">
+                              {isSubmitted ? (
+                                <span
+                                  className={`inline-block px-2 py-1 text-[10px] font-bold font-mono rounded border ${
+                                    outcome === 'SELECTED'
+                                      ? 'text-emerald-800 bg-emerald-100 border-emerald-300'
+                                      : outcome === 'HOLD'
+                                      ? 'text-[#6A4F22] bg-[#F0EBCE] border-[#CBB682]'
+                                      : 'text-rose-800 bg-rose-100 border-rose-300'
+                                  }`}
+                                >
+                                  {outcome || 'REJECTED'}
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveStudent(bs.studentId)}
+                                  className="min-h-9 px-3 py-1 text-xs font-medium text-rose-700 bg-white border border-rose-200 rounded-lg"
+                                >
+                                  Remove
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="hidden md:block border border-[#DDE3DA] rounded overflow-x-auto">
+                      <table className="w-full text-left text-xs min-w-[800px]">
+                      <thead className="bg-[#F6F7F4] border-b border-[#DDE3DA] text-[#525E54] font-semibold uppercase tracking-wider text-[11px]">
                         <tr>
                           <th className="py-2.5 px-3">Roll Number</th>
                           <th className="py-2.5 px-3">Name</th>
@@ -714,33 +769,33 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                           </th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-zinc-200">
+                      <tbody className="divide-y divide-[#DDE3DA]">
                         {paginatedBatchStudents.map((bs) => {
                           const s = studentMap.get(bs.studentId);
                           const isSubmitted = activeBatch.status === 'SUBMITTED';
                           const outcome = isSubmitted ? getStudentOutcome(activeBatch.id, bs.studentId) : null;
 
-                          let rowClass = 'hover:bg-zinc-50/50';
+                          let rowClass = 'hover:bg-[#F6F7F4]';
                           if (isSubmitted) {
                             if (outcome === 'SELECTED') {
-                              rowClass = 'bg-emerald-50/80 hover:bg-emerald-100/80 border-l-4 border-l-emerald-600';
+                              rowClass = 'bg-emerald-50/55 hover:bg-emerald-50/85 ';
                             } else if (outcome === 'HOLD') {
-                              rowClass = 'bg-amber-50/80 hover:bg-amber-100/80 border-l-4 border-l-amber-600';
+                              rowClass = 'bg-[#FBF6E6] hover:bg-[#F0EBCE]/80 ';
                             } else {
-                              rowClass = 'bg-rose-50/80 hover:bg-rose-100/80 border-l-4 border-l-rose-600';
+                              rowClass = 'bg-rose-50/55 hover:bg-rose-50/85 ';
                             }
                           }
 
                           return (
                             <tr key={bs.id} className={rowClass}>
-                              <td className="py-2.5 px-3 font-mono font-medium text-zinc-950">
+                              <td className="py-2.5 px-3 font-mono font-medium text-[#395144]">
                                 {s?.rollNumber}
                               </td>
-                              <td className="py-2.5 px-3 font-medium text-zinc-900">
+                              <td className="py-2.5 px-3 font-medium text-[#1F2B24]">
                                 {s?.fullName}
                               </td>
-                              <td className="py-2.5 px-3 text-zinc-600">{s?.branch}</td>
-                              <td className="py-2.5 px-3 font-mono font-semibold text-zinc-900">
+                              <td className="py-2.5 px-3 text-[#525E54]">{s?.branch}</td>
+                              <td className="py-2.5 px-3 font-mono font-semibold text-[#1F2B24]">
                                 {s?.cgpa.toFixed(2)}
                               </td>
                               <td className="py-2.5 px-3 text-right">
@@ -751,8 +806,8 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                                       <span>SELECTED</span>
                                     </span>
                                   ) : outcome === 'HOLD' ? (
-                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-amber-800 bg-amber-100 border border-amber-300 rounded shadow-xs font-mono">
-                                      <span className="w-2 h-2 rounded-full bg-amber-600 shrink-0" />
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-[#6A4F22] bg-[#F0EBCE] border border-[#CBB682] rounded shadow-xs font-mono">
+                                      <span className="w-2 h-2 rounded-full bg-[#8F6F37] shrink-0" />
                                       <span>HOLD</span>
                                     </span>
                                   ) : (
@@ -777,14 +832,15 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                       </tbody>
                     </table>
                   </div>
+                  </>
                 )}
 
                 {/* Batch Table Pagination Controls */}
                 {totalBatchPages > 1 && (
-                  <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 text-xs text-zinc-700">
-                    <div className="font-mono text-zinc-500">
-                      Page <strong className="text-zinc-900">{safeBatchPage}</strong> of{' '}
-                      <strong className="text-zinc-900">{totalBatchPages}</strong>
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 text-xs text-[#3E4A40]">
+                    <div className="font-mono text-[#525E54]">
+                      Page <strong className="text-[#1F2B24]">{safeBatchPage}</strong> of{' '}
+                      <strong className="text-[#1F2B24]">{totalBatchPages}</strong>
                     </div>
 
                     <div className="flex items-center gap-1.5 flex-wrap justify-center">
@@ -792,7 +848,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                         type="button"
                         disabled={safeBatchPage <= 1}
                         onClick={() => handleBatchPageChange(1)}
-                        className="p-1 rounded border border-zinc-300 bg-white hover:bg-zinc-50 disabled:opacity-40 disabled:hover:bg-white text-zinc-700 transition-colors"
+                        className="p-1 rounded border border-[#CBD4C7] bg-white hover:bg-[#F6F7F4] disabled:opacity-40 disabled:hover:bg-white text-[#3E4A40] transition-colors"
                         title="First Page"
                       >
                         <ChevronsLeft className="w-3.5 h-3.5" />
@@ -802,7 +858,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                         type="button"
                         disabled={safeBatchPage <= 1}
                         onClick={() => handleBatchPageChange(safeBatchPage - 1)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-zinc-300 bg-white hover:bg-zinc-50 disabled:opacity-40 disabled:hover:bg-white text-zinc-700 transition-colors"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#CBD4C7] bg-white hover:bg-[#F6F7F4] disabled:opacity-40 disabled:hover:bg-white text-[#3E4A40] transition-colors"
                       >
                         <ChevronLeft className="w-3.5 h-3.5" />
                         <span>Prev</span>
@@ -827,7 +883,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                         return pages.map((p, idx) => {
                           if (typeof p === 'string') {
                             return (
-                              <span key={`dots-${idx}`} className="px-1 text-zinc-400 font-mono">
+                              <span key={`dots-${idx}`} className="px-1 text-[#6B776D] font-mono">
                                 ...
                               </span>
                             );
@@ -840,8 +896,8 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                               onClick={() => handleBatchPageChange(p)}
                               className={`min-w-6 h-6 px-1.5 font-mono text-xs rounded border transition-colors ${
                                 isActive
-                                  ? 'bg-zinc-950 text-white border-zinc-950 font-bold'
-                                  : 'bg-white text-zinc-700 border-zinc-300 hover:bg-zinc-50'
+                                  ? 'bg-[#395144] text-white border-[#395144] font-bold'
+                                  : 'bg-white text-[#3E4A40] border-[#CBD4C7] hover:bg-[#F6F7F4]'
                               }`}
                             >
                               {p}
@@ -854,7 +910,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                         type="button"
                         disabled={safeBatchPage >= totalBatchPages}
                         onClick={() => handleBatchPageChange(safeBatchPage + 1)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-zinc-300 bg-white hover:bg-zinc-50 disabled:opacity-40 disabled:hover:bg-white text-zinc-700 transition-colors"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#CBD4C7] bg-white hover:bg-[#F6F7F4] disabled:opacity-40 disabled:hover:bg-white text-[#3E4A40] transition-colors"
                       >
                         <span>Next</span>
                         <ChevronRight className="w-3.5 h-3.5" />
@@ -864,14 +920,14 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                         type="button"
                         disabled={safeBatchPage >= totalBatchPages}
                         onClick={() => handleBatchPageChange(totalBatchPages)}
-                        className="p-1 rounded border border-zinc-300 bg-white hover:bg-zinc-50 disabled:opacity-40 disabled:hover:bg-white text-zinc-700 transition-colors"
+                        className="p-1 rounded border border-[#CBD4C7] bg-white hover:bg-[#F6F7F4] disabled:opacity-40 disabled:hover:bg-white text-[#3E4A40] transition-colors"
                         title="Last Page"
                       >
                         <ChevronsRight className="w-3.5 h-3.5" />
                       </button>
 
-                      <form onSubmit={handleBatchJumpSubmit} className="flex items-center gap-1 pl-2 ml-1 border-l border-zinc-200">
-                        <span className="text-[10px] text-zinc-500">Go:</span>
+                      <form onSubmit={handleBatchJumpSubmit} className="flex items-center gap-1 pl-2 ml-1 border-l border-[#DDE3DA]">
+                        <span className="text-[10px] text-[#525E54]">Go:</span>
                         <input
                           type="number"
                           min={1}
@@ -879,7 +935,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                           value={batchJumpPageInput}
                           onChange={(e) => setBatchJumpPageInput(e.target.value)}
                           placeholder={`${safeBatchPage}`}
-                          className="w-10 px-1 py-0.5 text-xs font-mono text-center border border-zinc-300 rounded bg-white focus:outline-none focus:ring-1 focus:ring-zinc-900"
+                          className="w-10 px-1 py-0.5 text-xs font-mono text-center border border-[#CBD4C7] rounded bg-white focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
                         />
                       </form>
                     </div>
@@ -888,7 +944,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
               </div>
             </div>
           ) : (
-            <div className="py-12 text-center text-xs text-zinc-400 border border-dashed border-zinc-300 rounded">
+            <div className="py-12 text-center text-xs text-[#6B776D] border border-dashed border-[#CBD4C7] rounded">
               Select or create a batch to view and assign candidates.
             </div>
           )}
@@ -911,19 +967,19 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
           )}
 
           <div>
-            <label className="block text-zinc-700 font-medium mb-1">Batch Name *</label>
+            <label className="block text-[#3E4A40] font-medium mb-1">Batch Name *</label>
             <input
               type="text"
               required
               placeholder="e.g. Batch 3 - Technical Panel"
               value={batchName}
               onChange={(e) => setBatchName(e.target.value)}
-              className="w-full px-3 py-1.5 text-xs border border-zinc-300 rounded focus:outline-none focus:ring-1 focus:ring-zinc-900"
+              className="w-full px-3 py-1.5 text-xs border border-[#CBD4C7] rounded focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
             />
           </div>
 
           <div>
-            <label className="block text-zinc-700 font-medium mb-1">Capacity Configuration</label>
+            <label className="block text-[#3E4A40] font-medium mb-1">Capacity Configuration</label>
             <div className="flex gap-4 pt-1">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
@@ -931,7 +987,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                   name="capacityType"
                   checked={capacityType === 'LIMITED'}
                   onChange={() => setCapacityType('LIMITED')}
-                  className="accent-zinc-900"
+                  className="accent-[#395144]"
                 />
                 <span>Fixed Capacity</span>
               </label>
@@ -941,7 +997,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                   name="capacityType"
                   checked={capacityType === 'UNLIMITED'}
                   onChange={() => setCapacityType('UNLIMITED')}
-                  className="accent-zinc-900"
+                  className="accent-[#395144]"
                 />
                 <span>No Limit (Unlimited)</span>
               </label>
@@ -950,32 +1006,32 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
 
           {capacityType === 'LIMITED' && (
             <div>
-              <label className="block text-zinc-700 font-medium mb-1">Maximum Student Limit</label>
+              <label className="block text-[#3E4A40] font-medium mb-1">Maximum Student Limit</label>
               <input
                 type="number"
                 min="1"
                 required
                 value={capacity}
                 onChange={(e) => setCapacity(parseInt(e.target.value) || 0)}
-                className="w-full px-3 py-1.5 text-xs font-mono border border-zinc-300 rounded focus:outline-none focus:ring-1 focus:ring-zinc-900"
+                className="w-full px-3 py-1.5 text-xs font-mono border border-[#CBD4C7] rounded focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
               />
-              <p className="text-[11px] text-zinc-500 mt-1">
+              <p className="text-[11px] text-[#525E54] mt-1">
                 Backend strictly prevents adding students beyond this threshold.
               </p>
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-4 border-t border-zinc-200">
+          <div className="flex items-center justify-end gap-2 pt-4 border-t border-[#DDE3DA]">
             <button
               type="button"
               onClick={() => setIsCreateBatchOpen(false)}
-              className="px-3.5 py-1.5 text-xs font-medium text-zinc-700 bg-white border border-zinc-300 rounded hover:bg-zinc-50"
+              className="px-3.5 py-1.5 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] rounded hover:bg-[#F6F7F4]"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-4 py-1.5 text-xs font-medium text-white bg-zinc-950 hover:bg-zinc-800 rounded"
+              className="px-4 py-1.5 text-xs font-medium text-white bg-[#395144] hover:bg-[#4E6C50] rounded"
             >
               Create Batch
             </button>
@@ -1007,9 +1063,9 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
           )}
 
           {/* Search and Select All Toolbar */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-b border-zinc-200 pb-3">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-b border-[#DDE3DA] pb-3">
             <div className="relative w-full sm:w-64">
-              <span className="absolute inset-y-0 left-0 flex items-center pl-2.5 pointer-events-none text-zinc-400">
+              <span className="absolute inset-y-0 left-0 flex items-center pl-2.5 pointer-events-none text-[#6B776D]">
                 <Search className="w-3.5 h-3.5" />
               </span>
               <input
@@ -1017,7 +1073,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                 placeholder="Search candidates..."
                 value={assignSearch}
                 onChange={(e) => setAssignSearch(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 text-xs border border-zinc-300 rounded focus:outline-none focus:ring-1 focus:ring-zinc-900"
+                className="w-full pl-8 pr-3 py-1.5 text-xs border border-[#CBD4C7] rounded focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
               />
             </div>
 
@@ -1025,28 +1081,28 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
               <button
                 type="button"
                 onClick={handleSelectAll}
-                className="flex items-center gap-1.5 text-xs font-semibold text-zinc-900 hover:text-zinc-600"
+                className="flex items-center gap-1.5 text-xs font-semibold text-[#1F2B24] hover:text-[#525E54]"
               >
                 {selectedStudentIds.size > 0 && selectedStudentIds.size === unassignedInView.length ? (
-                  <CheckSquare className="w-4 h-4 text-zinc-900" />
+                  <CheckSquare className="w-4 h-4 text-[#1F2B24]" />
                 ) : (
-                  <Square className="w-4 h-4 text-zinc-400" />
+                  <Square className="w-4 h-4 text-[#6B776D]" />
                 )}
                 <span>Select All ({unassignedInView.length} Available)</span>
               </button>
 
-              <span className="text-zinc-400">|</span>
+              <span className="text-[#6B776D]">|</span>
 
-              <span className="font-mono font-medium text-zinc-700">
+              <span className="font-mono font-medium text-[#3E4A40]">
                 {selectedStudentIds.size} Selected
               </span>
             </div>
           </div>
 
           {/* Candidates List with Single-Round Conflict Protection */}
-          <div className="max-h-72 overflow-y-auto border border-zinc-200 rounded divide-y divide-zinc-200">
+          <div className="max-h-72 overflow-y-auto border border-[#DDE3DA] rounded divide-y divide-[#DDE3DA]">
             {eligibleCandidatesForModal.length === 0 ? (
-              <div className="p-8 text-center text-zinc-400">
+              <div className="p-8 text-center text-[#6B776D]">
                 No eligible candidates found for this round.
               </div>
             ) : (
@@ -1062,32 +1118,32 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                     }}
                     className={`p-3 flex items-center justify-between gap-3 transition-colors ${
                       isAssigned
-                        ? 'bg-zinc-50 opacity-60 cursor-not-allowed'
+                        ? 'bg-[#F6F7F4] opacity-60 cursor-not-allowed'
                         : isSelected
-                        ? 'bg-zinc-100/70 cursor-pointer'
-                        : 'hover:bg-zinc-50 cursor-pointer'
+                        ? 'bg-[#EDF2EB] cursor-pointer'
+                        : 'hover:bg-[#F6F7F4] cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center gap-3">
                       <div className="shrink-0">
                         {isAssigned ? (
-                          <div className="w-4 h-4 rounded border border-zinc-300 bg-zinc-200" />
+                          <div className="w-4 h-4 rounded border border-[#CBD4C7] bg-[#E2E7DF]" />
                         ) : isSelected ? (
-                          <CheckSquare className="w-4 h-4 text-zinc-900" />
+                          <CheckSquare className="w-4 h-4 text-[#1F2B24]" />
                         ) : (
-                          <Square className="w-4 h-4 text-zinc-300" />
+                          <Square className="w-4 h-4 text-[#C5CFC1]" />
                         )}
                       </div>
                       <div>
-                        <div className="font-semibold text-zinc-950 flex items-center gap-2">
+                        <div className="font-semibold text-[#395144] flex items-center gap-2">
                           <span>{student!.fullName}</span>
                           {candidate.entryStatus === 'HOLD' && (
-                            <span className="px-1.5 py-0.2 text-[10px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded">
+                            <span className="px-1.5 py-0.2 text-[10px] font-semibold text-[#6A4F22] bg-[#FBF6E6] border border-[#DFD0A8] rounded">
                               HOLD Carry-Over
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-zinc-500 font-mono">
+                        <div className="text-[11px] text-[#525E54] font-mono">
                           {student!.rollNumber} · {student!.branch} · CGPA {student!.cgpa.toFixed(2)}
                         </div>
                       </div>
@@ -1095,7 +1151,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
 
                     <div className="text-right shrink-0">
                       {isAssigned ? (
-                        <span className="text-[11px] font-mono text-zinc-500 bg-zinc-200/80 px-2 py-0.5 rounded">
+                        <span className="text-[11px] font-mono text-[#525E54] bg-[#E2E7DF] px-2 py-0.5 rounded">
                           Already Assigned in Round
                         </span>
                       ) : (
@@ -1112,7 +1168,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
 
           {/* Modal Candidate Pagination Controls */}
           {totalModalPages > 1 && (
-            <div className="flex items-center justify-between pt-1 text-xs text-zinc-600 font-mono">
+            <div className="flex items-center justify-between pt-1 text-xs text-[#525E54] font-mono">
               <div>
                 Showing {modalStartIndex + 1}–{modalEndIndex} of {totalModalCandidates} candidates
               </div>
@@ -1121,18 +1177,18 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                   type="button"
                   disabled={safeModalPage <= 1}
                   onClick={() => setModalCurrentPage((p) => Math.max(1, p - 1))}
-                  className="px-2 py-1 border border-zinc-300 rounded bg-white hover:bg-zinc-50 disabled:opacity-40"
+                  className="px-2 py-1 border border-[#CBD4C7] rounded bg-white hover:bg-[#F6F7F4] disabled:opacity-40"
                 >
                   Prev
                 </button>
-                <span className="px-2 text-zinc-900 font-bold">
+                <span className="px-2 text-[#1F2B24] font-bold">
                   {safeModalPage} / {totalModalPages}
                 </span>
                 <button
                   type="button"
                   disabled={safeModalPage >= totalModalPages}
                   onClick={() => setModalCurrentPage((p) => Math.min(totalModalPages, p + 1))}
-                  className="px-2 py-1 border border-zinc-300 rounded bg-white hover:bg-zinc-50 disabled:opacity-40"
+                  className="px-2 py-1 border border-[#CBD4C7] rounded bg-white hover:bg-[#F6F7F4] disabled:opacity-40"
                 >
                   Next
                 </button>
@@ -1141,11 +1197,11 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
           )}
 
           {/* Action Footer */}
-          <div className="flex items-center justify-between pt-3 border-t border-zinc-200">
+          <div className="flex items-center justify-between pt-3 border-t border-[#DDE3DA]">
             <button
               type="button"
               onClick={() => setIsAssignOpen(false)}
-              className="px-3.5 py-1.5 text-xs font-medium text-zinc-700 bg-white border border-zinc-300 rounded hover:bg-zinc-50"
+              className="px-3.5 py-1.5 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] rounded hover:bg-[#F6F7F4]"
             >
               Cancel
             </button>
@@ -1153,7 +1209,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
               type="button"
               disabled={selectedStudentIds.size === 0}
               onClick={handleConfirmAssignment}
-              className="px-4 py-1.5 text-xs font-medium text-white bg-zinc-950 hover:bg-zinc-800 disabled:bg-zinc-300 rounded transition-colors"
+              className="px-4 py-1.5 text-xs font-medium text-white bg-[#395144] hover:bg-[#4E6C50] disabled:bg-[#C6CFC3] rounded transition-colors"
             >
               Add {selectedStudentIds.size} Students
             </button>

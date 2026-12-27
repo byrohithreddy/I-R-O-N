@@ -37,21 +37,21 @@ export const SpotlightCard: React.FC<SpotlightCardProps> = ({
 
   return (
     <motion.div
-      initial={shouldReduceMotion ? false : { opacity: 0, y: 16 }}
+      initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, amount: 0.12 }}
-      transition={{ duration: shouldReduceMotion ? 0 : 0.45, delay: shouldReduceMotion ? 0 : delay }}
-      whileHover={shouldReduceMotion ? undefined : { y: -4 }}
+      transition={{ duration: shouldReduceMotion ? 0 : 0.35, delay: shouldReduceMotion ? 0 : Math.min(delay, 0.25) }}
+      whileHover={shouldReduceMotion ? undefined : { y: -2 }}
       onPointerMove={handlePointerMove}
       style={spotlightStyle}
       className={`group/spotlight relative isolate overflow-hidden ${className}`}
     >
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-0 opacity-0 transition-opacity duration-500 group-hover/spotlight:opacity-100"
+        className="pointer-events-none absolute inset-0 z-0 opacity-0 transition-opacity duration-300 group-hover/spotlight:opacity-100"
         style={{
           background:
-            'radial-gradient(320px circle at var(--spotlight-x) var(--spotlight-y), rgb(190 242 100 / 0.13), transparent 72%)',
+            'radial-gradient(280px circle at var(--spotlight-x) var(--spotlight-y), rgb(170 139 86 / 0.10), transparent 70%)',
         }}
       />
       <div className="relative z-10 flex h-full min-h-0 flex-1 flex-col justify-between">{children}</div>

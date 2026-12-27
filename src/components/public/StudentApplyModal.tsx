@@ -62,10 +62,8 @@ export const StudentApplyModal: React.FC<StudentApplyModalProps> = ({
 
     setIsVerifying(true);
     try {
-      // 1. Check local storage first
       let found = ironStorage.getStudentByRollNumber(cleanRoll);
 
-      // 2. If not found in memory, query server directly
       if (!found) {
         try {
           found = await api.students.getByRollNumber(cleanRoll);
@@ -86,12 +84,10 @@ export const StudentApplyModal: React.FC<StudentApplyModalProps> = ({
       setEmail(found.email);
       setPhone(found.phone);
 
-      // Check duplicate
       const apps = ironStorage.getApplications(drive.id);
       const existing = apps.some((a) => a.studentId === found!.id);
       setAlreadyApplied(existing);
 
-      // Check eligibility
       const el = ironStorage.checkEligibility(found, drive);
       setEligibilityResult(el);
     } finally {
@@ -117,7 +113,10 @@ export const StudentApplyModal: React.FC<StudentApplyModalProps> = ({
     try {
       const app = await ironStorage.applyToDriveAsync(drive.id, student.rollNumber, email, phone);
       setSubmittedAppId(app.id);
-      setSubmittedEligibilityStatus((app.eligibilityStatus as 'ELIGIBLE' | 'NOT_ELIGIBLE') || (eligibilityResult.isEligible ? 'ELIGIBLE' : 'NOT_ELIGIBLE'));
+      setSubmittedEligibilityStatus(
+        (app.eligibilityStatus as 'ELIGIBLE' | 'NOT_ELIGIBLE') ||
+          (eligibilityResult.isEligible ? 'ELIGIBLE' : 'NOT_ELIGIBLE')
+      );
       setIsSuccess(true);
       onApplicationSubmitted();
     } catch (err: any) {
@@ -137,11 +136,13 @@ export const StudentApplyModal: React.FC<StudentApplyModalProps> = ({
     >
       {isSuccess ? (
         <div className="py-6 text-center space-y-4">
-          <div className={`w-12 h-12 rounded-full border mx-auto flex items-center justify-center ${
-            submittedEligibilityStatus === 'ELIGIBLE'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
-              : 'bg-amber-50 border-amber-200 text-amber-600'
-          }`}>
+          <div
+            className={`w-12 h-12 rounded-xl border mx-auto flex items-center justify-center ${
+              submittedEligibilityStatus === 'ELIGIBLE'
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                : 'bg-[#FBF6E6] border-[#E2D5B3] text-[#9A783F]'
+            }`}
+          >
             {submittedEligibilityStatus === 'ELIGIBLE' ? (
               <CheckCircle2 className="w-6 h-6" />
             ) : (
@@ -149,26 +150,34 @@ export const StudentApplyModal: React.FC<StudentApplyModalProps> = ({
             )}
           </div>
           <div>
-            <h3 className="text-base font-semibold text-zinc-950">
+            <h3 className="text-base font-semibold text-[var(--color-forest)]">
               {submittedEligibilityStatus === 'ELIGIBLE'
                 ? 'Application Submitted Successfully'
                 : 'Application Recorded for TPO Review'}
             </h3>
-            <p className="text-xs text-zinc-600 mt-1 max-w-md mx-auto">
+            <p className="text-xs text-[var(--color-text-secondary)] mt-1.5 max-w-md mx-auto leading-relaxed">
               {submittedEligibilityStatus === 'ELIGIBLE' ? (
                 <>
-                  Your application for <span className="font-semibold text-zinc-900">{drive.companyName}</span> has been
-                  authoritatively recorded in IRON. You have been added to the Round 1 candidate pool.
+                  Your application for{' '}
+                  <span className="font-semibold text-[var(--color-text-primary)]">
+                    {drive.companyName}
+                  </span>{' '}
+                  has been authoritatively recorded in IRON and added to the Round 1 candidate pool.
                 </>
               ) : (
                 <>
-                  Your application for <span className="font-semibold text-zinc-900">{drive.companyName}</span> has been
-                  recorded with status <span className="font-bold text-amber-700">NOT ELIGIBLE</span> based on criteria. It has been routed to the TPO office and can be considered for candidate pool admission through TPO administrative override.
+                  Your application for{' '}
+                  <span className="font-semibold text-[var(--color-text-primary)]">
+                    {drive.companyName}
+                  </span>{' '}
+                  has been recorded with status{' '}
+                  <span className="font-bold text-[#6A4F22]">NOT ELIGIBLE</span> based on criteria. It
+                  has been routed to the TPO office for administrative override review.
                 </>
               )}
             </p>
             {submittedAppId && (
-              <div className="mt-3 inline-block px-3 py-1 bg-zinc-100 border border-zinc-200 rounded text-[11px] font-mono text-zinc-800">
+              <div className="mt-3 inline-block px-3 py-1 bg-[var(--color-page)] border border-[var(--color-border)] rounded-md text-[11px] font-mono text-[var(--color-text-primary)]">
                 Application Ref: <span className="font-bold">{submittedAppId}</span>
               </div>
             )}
@@ -177,7 +186,7 @@ export const StudentApplyModal: React.FC<StudentApplyModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="px-5 py-2 text-xs font-medium text-white bg-zinc-950 hover:bg-zinc-800 rounded transition-colors"
+              className="iron-btn-primary px-5 py-2 text-xs"
             >
               Done
             </button>
@@ -185,32 +194,57 @@ export const StudentApplyModal: React.FC<StudentApplyModalProps> = ({
         </div>
       ) : (
         <div className="space-y-5">
-          {/* Eligibility Requirements Summary */}
-          <div className="p-3 bg-zinc-50 border border-zinc-200 rounded text-xs text-zinc-600 space-y-1">
-            <div className="font-semibold text-zinc-900">Drive Criteria:</div>
-            <div className="flex flex-wrap gap-x-4 gap-y-1 text-zinc-600">
-              <span>Min CGPA: <strong className="text-zinc-900 font-mono">{drive.minimumCgpa.toFixed(2)}</strong></span>
-              <span>Max Backlogs: <strong className="text-zinc-900 font-mono">{drive.backlogRule}</strong></span>
-              <span>Branches: <strong className="text-zinc-900">{drive.eligibleBranches.join(', ')}</strong></span>
+          <div className="p-3.5 bg-[var(--color-page)] border border-[var(--color-border)] rounded-lg text-xs text-[var(--color-text-secondary)] space-y-1">
+            <div className="font-semibold text-[var(--color-forest)]">Drive Criteria</div>
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              <span>
+                Min CGPA:{' '}
+                <strong className="text-[var(--color-text-primary)] font-mono tabular-nums">
+                  {drive.minimumCgpa.toFixed(2)}
+                </strong>
+              </span>
+              <span>
+                Max Backlogs:{' '}
+                <strong className="text-[var(--color-text-primary)] font-mono tabular-nums">
+                  {drive.backlogRule === 'NOT_APPLICABLE' || drive.backlogRule === -1
+                    ? 'Not applicable'
+                    : drive.backlogRule}
+                </strong>
+              </span>
+              <span>
+                Branches:{' '}
+                <strong className="text-[var(--color-text-primary)]">
+                  {drive.eligibleBranches.join(', ')}
+                </strong>
+              </span>
+              <span>
+                Gender:{' '}
+                <strong className="text-[var(--color-text-primary)]">
+                  {drive.eligibleGender === 'MALE'
+                    ? 'Male only'
+                    : drive.eligibleGender === 'FEMALE'
+                    ? 'Female only'
+                    : 'All'}
+                </strong>
+              </span>
             </div>
           </div>
 
           {error && (
-            <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-900 text-xs rounded-lg flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-700" />
               <span>{error}</span>
             </div>
           )}
 
-          {/* Roll Number Lookup Form */}
           <div>
-            <label className="block text-xs font-semibold text-zinc-800 mb-1">
+            <label className="block text-xs font-semibold text-[var(--color-text-primary)] mb-1">
               Enter College Roll Number
             </label>
-            <div className="flex gap-2">
+            <div className="flex flex-col sm:flex-row gap-2">
               <input
                 type="text"
-                placeholder="Enter College Roll Number"
+                placeholder="e.g. 23N31A2101"
                 value={rollNumber}
                 onChange={(e) => {
                   setRollNumber(e.target.value.toUpperCase());
@@ -224,13 +258,13 @@ export const StudentApplyModal: React.FC<StudentApplyModalProps> = ({
                     handleLookup();
                   }
                 }}
-                className="flex-1 px-3 py-1.5 text-xs font-mono border border-zinc-300 rounded uppercase focus:outline-none focus:ring-1 focus:ring-zinc-900"
+                className="iron-input min-h-11 sm:min-h-0 flex-1 px-3 py-2 text-xs font-mono uppercase"
               />
               <button
                 type="button"
                 onClick={handleLookup}
                 disabled={isVerifying}
-                className="px-3.5 py-1.5 text-xs font-medium text-white bg-zinc-900 hover:bg-zinc-800 disabled:bg-zinc-400 rounded transition-colors flex items-center gap-1.5 shrink-0"
+                className="iron-btn-primary min-h-11 sm:min-h-0 px-4 py-2 text-xs flex items-center justify-center gap-1.5 shrink-0"
               >
                 {isVerifying ? (
                   <>
@@ -247,69 +281,84 @@ export const StudentApplyModal: React.FC<StudentApplyModalProps> = ({
             </div>
           </div>
 
-          {/* Sourced Master DB Academic Record */}
+          {searched && !student && !error && (
+            <p className="text-xs text-[var(--color-text-secondary)]">
+              No student profile matched that roll number.
+            </p>
+          )}
+
           {student && (
-            <div className="space-y-4 border-t border-zinc-200 pt-4">
-              <div className="p-3 bg-zinc-50 border border-zinc-200 rounded">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 mb-2">
+            <div className="space-y-4 border-t border-[var(--color-border)] pt-4">
+              <div className="p-3.5 bg-[var(--color-page)] border border-[var(--color-border)] rounded-lg">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--color-forest)] mb-2">
                   Permanent Master DB Profile (Authoritative)
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-xs">
                   <div>
-                    <span className="text-zinc-500 block">Full Name</span>
-                    <span className="font-medium text-zinc-900">{student.fullName}</span>
+                    <span className="text-[var(--color-text-secondary)] block">Full Name</span>
+                    <span className="font-medium text-[var(--color-text-primary)]">{student.fullName}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-500 block">Branch & Dept</span>
-                    <span className="font-medium text-zinc-900">{student.branch} · {student.department}</span>
+                    <span className="text-[var(--color-text-secondary)] block">Branch &amp; Dept</span>
+                    <span className="font-medium text-[var(--color-text-primary)]">
+                      {student.branch} · {student.department}
+                    </span>
                   </div>
                   <div>
-                    <span className="text-zinc-500 block">Academic Year</span>
-                    <span className="font-mono text-zinc-900">{student.academicYear}</span>
+                    <span className="text-[var(--color-text-secondary)] block">Academic Year</span>
+                    <span className="font-mono text-[var(--color-text-primary)]">{student.academicYear}</span>
                   </div>
                   <div>
-                    <span className="text-zinc-500 block">Cumulative CGPA</span>
-                    <span className="font-mono font-semibold text-zinc-900">{student.cgpa.toFixed(2)}</span>
+                    <span className="text-[var(--color-text-secondary)] block">Cumulative CGPA</span>
+                    <span className="font-mono font-semibold tabular-nums text-[var(--color-forest)]">
+                      {student.cgpa.toFixed(2)}
+                    </span>
                   </div>
                   <div>
-                    <span className="text-zinc-500 block">Active Backlogs</span>
-                    <span className="font-mono font-semibold text-zinc-900">{student.backlogCount}</span>
+                    <span className="text-[var(--color-text-secondary)] block">Active Backlogs</span>
+                    <span className="font-mono font-semibold tabular-nums text-[var(--color-text-primary)]">
+                      {student.backlogCount}
+                    </span>
                   </div>
                   <div>
-                    <span className="text-zinc-500 block">College</span>
-                    <span className="text-zinc-700 truncate block">{student.college}</span>
+                    <span className="text-[var(--color-text-secondary)] block">Gender</span>
+                    <span className="font-medium text-[var(--color-text-primary)] uppercase">
+                      {student.gender || 'OTHER'}
+                    </span>
                   </div>
                 </div>
               </div>
 
-              {/* Real-time Eligibility Status Result */}
               {eligibilityResult && (
                 <div
-                  className={`p-3 rounded border text-xs flex items-start gap-2.5 ${
+                  className={`p-3 rounded-lg border text-xs flex items-start gap-2.5 ${
                     eligibilityResult.isEligible
                       ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                       : 'bg-rose-50 border-rose-200 text-rose-900'
                   }`}
                 >
                   {eligibilityResult.isEligible ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
                   ) : (
-                    <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <XCircle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
                   )}
                   <div>
                     <div className="font-semibold">
-                      {eligibilityResult.isEligible ? 'Criteria Met: Eligible to Apply' : 'Criteria Not Met (TPO Review Available)'}
+                      {eligibilityResult.isEligible
+                        ? 'Criteria Met: Eligible to Apply'
+                        : 'Criteria Not Met (TPO Review Available)'}
                     </div>
                     {eligibilityResult.reasons.length > 0 && (
-                      <ul className="list-disc list-inside mt-1 text-[11px] space-y-0.5 opacity-90">
+                      <ul className="list-disc list-inside mt-1 text-[11px] space-y-0.5">
                         {eligibilityResult.reasons.map((r, i) => (
                           <li key={i}>{r}</li>
                         ))}
                       </ul>
                     )}
                     {!eligibilityResult.isEligible && (
-                      <p className="mt-2 text-[11px] text-rose-800 font-medium">
-                        You can still submit your application. It will be recorded as Ineligible and queued for the TPO office to review and evaluate for administrative override.
+                      <p className="mt-2 text-[11px] text-rose-900 font-medium">
+                        You may still submit. Your application will be queued for TPO review and
+                        potential administrative override.
                       </p>
                     )}
                   </div>
@@ -317,19 +366,19 @@ export const StudentApplyModal: React.FC<StudentApplyModalProps> = ({
               )}
 
               {alreadyApplied && (
-                <div className="p-3 bg-amber-50 border border-amber-200 text-amber-900 text-xs rounded">
-                  <strong>Notice:</strong> An application with this roll number has already been registered for this drive.
+                <div className="p-3 bg-[#FBF6E6] border border-[#E2D5B3] text-[#5C441B] text-xs rounded-lg">
+                  <strong>Notice:</strong> An application with this roll number has already been
+                  registered for this drive.
                 </div>
               )}
 
-              {/* Editable Contact Information */}
-              <form onSubmit={handleSubmit} className="space-y-3 pt-2">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              <form onSubmit={handleSubmit} className="space-y-3 pt-1">
+                <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[var(--color-text-secondary)]">
                   Application Contact Details
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-zinc-700 mb-1">
+                    <label className="block text-xs font-medium text-[var(--color-text-primary)] mb-1">
                       Email Address
                     </label>
                     <input
@@ -337,11 +386,11 @@ export const StudentApplyModal: React.FC<StudentApplyModalProps> = ({
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      className="w-full px-3 py-1.5 text-xs border border-zinc-300 rounded focus:outline-none focus:ring-1 focus:ring-zinc-900"
+                      className="iron-input w-full px-3 py-2 text-xs"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-zinc-700 mb-1">
+                    <label className="block text-xs font-medium text-[var(--color-text-primary)] mb-1">
                       Contact Phone
                     </label>
                     <input
@@ -349,27 +398,27 @@ export const StudentApplyModal: React.FC<StudentApplyModalProps> = ({
                       required
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      className="w-full px-3 py-1.5 text-xs border border-zinc-300 rounded focus:outline-none focus:ring-1 focus:ring-zinc-900"
+                      className="iron-input w-full px-3 py-2 text-xs"
                     />
                   </div>
                 </div>
 
-                <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-200">
+                <div className="flex items-center justify-end gap-3 pt-4 border-t border-[var(--color-border)]">
                   <button
                     type="button"
                     onClick={onClose}
                     disabled={isSubmitting}
-                    className="px-4 py-2 text-xs font-medium text-zinc-700 bg-white border border-zinc-300 rounded hover:bg-zinc-50 disabled:opacity-50 transition-colors"
+                    className="iron-btn-secondary px-4 py-2 text-xs"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={alreadyApplied || isSubmitting}
-                    className={`px-5 py-2 text-xs font-medium text-white disabled:bg-zinc-300 disabled:cursor-not-allowed rounded transition-colors flex items-center gap-1.5 ${
+                    className={`px-5 py-2 text-xs font-semibold text-white disabled:opacity-45 disabled:cursor-not-allowed rounded-lg transition-colors flex items-center gap-1.5 ${
                       !eligibilityResult?.isEligible
-                        ? 'bg-amber-600 hover:bg-amber-700'
-                        : 'bg-zinc-950 hover:bg-zinc-800'
+                        ? 'bg-[#8F6F37] hover:bg-[#765B30]'
+                        : 'bg-[var(--color-forest)] hover:bg-[var(--color-moss)]'
                     }`}
                   >
                     {isSubmitting ? (
@@ -379,7 +428,11 @@ export const StudentApplyModal: React.FC<StudentApplyModalProps> = ({
                       </>
                     ) : (
                       <>
-                        <span>{eligibilityResult?.isEligible ? 'Submit Application' : 'Submit for TPO Review'}</span>
+                        <span>
+                          {eligibilityResult?.isEligible
+                            ? 'Submit Application'
+                            : 'Submit for TPO Review'}
+                        </span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </>
                     )}

@@ -4,21 +4,20 @@
 import { addCalendarMonths, calculateIstApplicationDeadline, getIstCalendarDate } from '../../src/utils/date';
 import { generateRecruiterCredentials } from '../../src/utils/credentials';
 
-// In-memory sliding-window rate limiter for student lookup (SEC-05): Max 3 requests per 1 minute
-const lookupRateLimits = new Map<string, number[]>();
-function checkLookupRateLimit(ip: string): boolean {
-  const now = Date.now();
-  const windowMs = 60 * 1000;
-  const maxRequests = 3;
-  const timestamps = (lookupRateLimits.get(ip) || []).filter((t) => now - t < windowMs);
-  if (timestamps.length >= maxRequests) {
-    lookupRateLimits.set(ip, timestamps);
-    return false;
-  }
-  timestamps.push(now);
-  lookupRateLimits.set(ip, timestamps);
-  return true;
-}
+import {
+  chunkArray,
+  checkCampusLookupRateLimit,
+  SCOPE_PUBLIC,
+  SCOPE_STUDENTS,
+  SCOPE_TPO,
+  driveScope,
+  BUMP_SCOPE_SQL,
+  uniqueScopes,
+  buildScopedEtag,
+  normalizeGender,
+  normalizeEligibleGender,
+  isGenderEligible,
+} from '../../src/utils/serverHelpers';
 
 interface D1Result<T = any> {
   results: T[];
@@ -87,12 +86,34 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   const corsHeaders: Record<string, string> = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, If-None-Match',
+    'Access-Control-Expose-Headers': 'ETag, X-Iron-Revisions, Retry-After',
   };
 
   if (method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
   }
+
+  const readRevisions = async (scopeKeys: string[]): Promise<Record<string, number>> => {
+    const revisions: Record<string, number> = {};
+    if (scopeKeys.length === 0) return revisions;
+    try {
+      const placeholders = scopeKeys.map(() => '?').join(',');
+      const { results } = await env.DB
+        .prepare(`SELECT scope_key, revision FROM sync_revisions WHERE scope_key IN (${placeholders})`)
+        .bind(...scopeKeys)
+        .all<any>();
+      for (const row of results || []) {
+        revisions[row.scope_key] = Number(row.revision);
+      }
+    } catch {
+      // Graceful fallback if sync_revisions table is not yet initialized
+    }
+    return revisions;
+  };
+
+  const bumpScopeStatements = (scopes: Array<string | null | undefined>) =>
+    uniqueScopes(scopes).map((scopeKey) => env.DB.prepare(BUMP_SCOPE_SQL).bind(scopeKey));
 
   const jsonResponse = (data: any, status = 200, extraHeaders: Record<string, string> = {}) => {
     return new Response(JSON.stringify(data), {
@@ -205,25 +226,32 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const isTpo = currentUser?.role === 'TPO';
       const isStaff = Boolean(currentUser && ['TPO', 'COORDINATOR', 'HR'].includes(currentUser.role));
       const staffDriveId = !isTpo && currentUser?.driveId ? currentUser.driveId : undefined;
+      const includeStudents = url.searchParams.get('includeStudents') !== '0';
 
-      // Every insert/update/delete to a sync-visible table increments this revision via D1 triggers.
-      // Unlike row counts or second-resolution timestamps, it detects in-place edits reliably.
-      let revision: number | undefined;
-      try {
-        const probe = await env.DB.prepare('SELECT revision FROM sync_revision WHERE id = 1').first<any>();
-        if (probe) revision = Number(probe.revision);
-      } catch {
-        // Backward-compatible rollout: until migration 0003 is applied, disable 304 responses.
-      }
-      const etag = Number.isFinite(revision)
-        ? `W/"sync_${isStaff ? 'staff' : 'pub'}_${isTpo ? 'tpo' : 'notpo'}_${staffDriveId || 'all'}_${revision}"`
-        : `W/"sync_uncached_${isStaff ? 'staff' : 'pub'}_${staffDriveId || 'all'}_${Date.now()}"`;
+      const scopeKeys = isTpo
+        ? [SCOPE_TPO]
+        : staffDriveId
+        ? [SCOPE_PUBLIC, driveScope(staffDriveId)]
+        : [SCOPE_PUBLIC];
+
+      const revisions = await readRevisions(scopeKeys);
+      const hasAllRevisions = scopeKeys.every((k) => Number.isFinite(revisions[k]));
+      const roleKey = isTpo ? 'tpo' : staffDriveId ? `staff_${staffDriveId}` : 'pub';
+      const etag = hasAllRevisions
+        ? buildScopedEtag(roleKey, revisions, scopeKeys)
+        : `W/"sync_uncached_${roleKey}_${Date.now()}"`;
+      const revisionsHeader = scopeKeys.map((k) => `${k}:${revisions[k] ?? 0}`).join(',');
 
       const ifNoneMatch = request.headers.get('If-None-Match');
       if (ifNoneMatch && ifNoneMatch === etag) {
         return new Response(null, {
           status: 304,
-          headers: { ...corsHeaders, ETag: etag, 'Cache-Control': 'private, no-cache' },
+          headers: {
+            ...corsHeaders,
+            ETag: etag,
+            'X-Iron-Revisions': revisionsHeader,
+            'Cache-Control': 'private, no-cache',
+          },
         });
       }
 
@@ -239,9 +267,9 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         roundResultsRes,
         placementsRes,
       ] = await Promise.all([
-        isTpo
-          ? env.DB.prepare('SELECT * FROM students ORDER BY roll_number ASC LIMIT 3000').all()
-          : staffDriveId
+        isTpo && includeStudents
+          ? env.DB.prepare('SELECT * FROM students ORDER BY roll_number ASC').all()
+          : staffDriveId && includeStudents
           ? env.DB.prepare('SELECT DISTINCT s.* FROM students s JOIN applications a ON s.id = a.student_id WHERE a.drive_id = ? ORDER BY s.roll_number ASC').bind(staffDriveId).all()
           : Promise.resolve({ results: [] }),
         env.DB.prepare(
@@ -260,7 +288,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
           ? env.DB.prepare('SELECT * FROM rounds ORDER BY round_number ASC').all()
           : staffDriveId
           ? env.DB.prepare('SELECT * FROM rounds WHERE drive_id = ? ORDER BY round_number ASC').bind(staffDriveId).all()
-          : env.DB.prepare('SELECT r.* FROM rounds r JOIN drives d ON r.drive_id = d.id WHERE d.status != \'DRAFT\' ORDER BY r.round_number ASC').all(),
+          : env.DB.prepare("SELECT r.* FROM rounds r JOIN drives d ON r.drive_id = d.id WHERE d.status != 'DRAFT' ORDER BY r.round_number ASC").all(),
         isTpo
           ? env.DB.prepare('SELECT * FROM applications ORDER BY applied_at DESC').all()
           : staffDriveId
@@ -299,6 +327,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       ]);
 
       return jsonResponse({
+        revisions,
         students: (studentsRes.results || []).map((s: any) => ({
           id: s.id,
           rollNumber: s.roll_number,
@@ -313,7 +342,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
           backlogCount: s.active_backlogs ?? 0,
           activeBacklogs: s.active_backlogs ?? 0,
           historyOfBacklogs: s.history_of_backlogs ?? 0,
-          gender: s.gender || 'Other',
+          gender: normalizeGender(s.gender),
           isActive: Boolean(s.is_active ?? 1),
           createdAt: s.created_at,
           updatedAt: s.updated_at,
@@ -348,6 +377,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
             minimumCgpa: d.minimum_cgpa,
             backlogRule: d.backlog_rule,
             eligibleBranches: branches,
+            eligibleGender: normalizeEligibleGender(d.eligible_gender),
             driveDate: d.drive_date,
             driveTime: d.drive_time,
             location: d.location,
@@ -452,7 +482,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
           sourceRoundId: p.source_round_id,
           finalRoundId: p.source_round_id,
         })),
-      }, 200, { ETag: etag, 'Cache-Control': 'private, no-cache' });
+      }, 200, { ETag: etag, 'X-Iron-Revisions': revisionsHeader, 'Cache-Control': 'private, no-cache' });
     }
 
     // 1. Auth: /api/auth/login
@@ -487,7 +517,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
             plain_pass: coordCred.plain_coordinator_password,
           };
           await env.DB.prepare(
-            `INSERT OR REPLACE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
+            `INSERT OR IGNORE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
           ).bind(user.id, user.username, user.password_hash, user.salt, user.role, user.drive_id, user.company_name, user.full_name).run();
         } else {
@@ -510,7 +540,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
               plain_pass: hrCred.plain_hr_password,
             };
             await env.DB.prepare(
-              `INSERT OR REPLACE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
+              `INSERT OR IGNORE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
             ).bind(user.id, user.username, user.password_hash, user.salt, user.role, user.drive_id, user.company_name, user.full_name).run();
           }
@@ -735,6 +765,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
           minimumCgpa: d.minimum_cgpa,
           backlogRule: d.backlog_rule,
           eligibleBranches: branches,
+          eligibleGender: normalizeEligibleGender(d.eligible_gender),
           driveDate: d.drive_date,
           driveTime: d.drive_time,
           location: d.location,
@@ -748,7 +779,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       });
 
       return jsonResponse(mapped, 200, {
-        'Cache-Control': isTpo ? 'private, no-cache' : 'public, max-age=10, s-maxage=30, stale-while-revalidate=60',
+        'Cache-Control': isTpo ? 'private, no-cache' : 'public, max-age=15, stale-while-revalidate=30',
       });
     }
 
@@ -765,12 +796,13 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const driveId = d.id || `drv_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
       const companySlug = (d.companyName || 'drive').toLowerCase().replace(/[^a-z0-9]/g, '');
 
-      await env.DB.prepare(
-        `INSERT INTO drives
-         (id, company_name, job_role, package, job_description, eligibility_criteria, minimum_cgpa, backlog_rule, eligible_branches, drive_date, drive_time, location, application_deadline, status, retention_expires_at, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
-      )
-        .bind(
+      const driveStatus = d.status || 'UPCOMING';
+      const driveStatements: D1PreparedStatement[] = [
+        env.DB.prepare(
+          `INSERT INTO drives
+           (id, company_name, job_role, package, job_description, eligibility_criteria, minimum_cgpa, backlog_rule, eligible_branches, eligible_gender, drive_date, drive_time, location, application_deadline, status, retention_expires_at, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
+        ).bind(
           driveId,
           d.companyName || 'Untitled Company',
           d.jobRole || 'Graduate Engineer Trainee',
@@ -784,16 +816,17 @@ export const onRequest: PagesFunction<Env> = async (context) => {
             ? Number(d.backlogRule)
             : 0,
           JSON.stringify(d.eligibleBranches || ['CSE', 'IT', 'ECE']),
+          normalizeEligibleGender(d.eligibleGender),
           driveDate,
           d.driveTime || '09:00',
           d.location || 'Campus Auditorium',
           applicationDeadline,
-          d.status || 'UPCOMING',
+          driveStatus,
           retentionExpiresAt
-        )
-        .run();
+        ),
+      ];
 
-      // Recruiter credentials (SEC-02: Hardened deterministic credentials)
+      // Recruiter credentials
       const defaultCreds = generateRecruiterCredentials(d.companyName || 'drive', driveId);
       const coordUser = d.credentials?.coordinatorUsername || defaultCreds.coordinatorUsername;
       const coordPass = d.credentials?.coordinatorPassword || defaultCreds.coordinatorPassword;
@@ -805,39 +838,35 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const hrSalt = generateSalt();
       const hrHash = await hashPassword(hrPass, hrSalt);
 
-      await env.DB.prepare(
-        `INSERT OR REPLACE INTO drive_credentials
-         (id, drive_id, coordinator_username, coordinator_password_hash, coordinator_salt, hr_username, hr_password_hash, hr_salt, plain_coordinator_password, plain_hr_password)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-        .bind(
-          `cred_${driveId}`,
-          driveId,
-          coordUser,
-          coordHash,
-          coordSalt,
-          hrUser,
-          hrHash,
-          hrSalt,
-          coordPass,
-          hrPass
-        )
-        .run();
-
-      // Recruiter user accounts
-      await env.DB.prepare(
-        `INSERT OR REPLACE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-      )
-        .bind(`usr_${coordUser}`, coordUser, coordHash, coordSalt, 'COORDINATOR', driveId, d.companyName, `Coordinator (${d.companyName})`)
-        .run();
-
-      await env.DB.prepare(
-        `INSERT OR REPLACE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-      )
-        .bind(`usr_${hrUser}`, hrUser, hrHash, hrSalt, 'HR', driveId, d.companyName, `HR (${d.companyName})`)
-        .run();
+      driveStatements.push(
+        env.DB.prepare(
+          `INSERT INTO drive_credentials
+           (id, drive_id, coordinator_username, coordinator_password_hash, coordinator_salt, hr_username, hr_password_hash, hr_salt, plain_coordinator_password, plain_hr_password)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(`cred_${driveId}`, driveId, coordUser, coordHash, coordSalt, hrUser, hrHash, hrSalt, coordPass, hrPass),
+        env.DB.prepare(
+          `INSERT INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+           ON CONFLICT(username) DO UPDATE SET
+             password_hash = excluded.password_hash,
+             salt = excluded.salt,
+             role = excluded.role,
+             drive_id = excluded.drive_id,
+             company_name = excluded.company_name,
+             full_name = excluded.full_name`
+        ).bind(`usr_${coordUser}`, coordUser, coordHash, coordSalt, 'COORDINATOR', driveId, d.companyName, `Coordinator (${d.companyName})`),
+        env.DB.prepare(
+          `INSERT INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+           ON CONFLICT(username) DO UPDATE SET
+             password_hash = excluded.password_hash,
+             salt = excluded.salt,
+             role = excluded.role,
+             drive_id = excluded.drive_id,
+             company_name = excluded.company_name,
+             full_name = excluded.full_name`
+        ).bind(`usr_${hrUser}`, hrUser, hrHash, hrSalt, 'HR', driveId, d.companyName, `HR (${d.companyName})`)
+      );
 
       // Create Rounds (custom or standard 3 rounds)
       const customRounds = Array.isArray(d.rounds) && d.rounds.length > 0 ? d.rounds : null;
@@ -845,11 +874,11 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         for (let i = 0; i < customRounds.length; i++) {
           const rnd = customRounds[i];
           const rId = rnd.id || `rnd_${driveId}_${i + 1}`;
-          await env.DB.prepare(
-            `INSERT OR REPLACE INTO rounds (id, drive_id, round_number, round_name, round_type, description, status, is_final_round, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-          )
-            .bind(
+          driveStatements.push(
+            env.DB.prepare(
+              `INSERT OR REPLACE INTO rounds (id, drive_id, round_number, round_name, round_type, description, status, is_final_round, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+            ).bind(
               rId,
               driveId,
               i + 1,
@@ -859,31 +888,36 @@ export const onRequest: PagesFunction<Env> = async (context) => {
               rnd.status || 'UPCOMING',
               rnd.isFinalRound ? 1 : 0
             )
-            .run();
+          );
         }
       } else {
-        await env.DB.prepare(
-          `INSERT OR REPLACE INTO rounds (id, drive_id, round_number, round_name, round_type, description, status, is_final_round, created_at)
-           VALUES (?, ?, 1, 'Round 1: Screening & Aptitude', 'Aptitude', 'Screening assessment', 'UPCOMING', 0, datetime('now'))`
-        ).bind(`rnd_${driveId}_1`, driveId).run();
-
-        await env.DB.prepare(
-          `INSERT OR REPLACE INTO rounds (id, drive_id, round_number, round_name, round_type, description, status, is_final_round, created_at)
-           VALUES (?, ?, 2, 'Round 2: Technical Interview', 'Technical', 'Technical evaluation', 'UPCOMING', 0, datetime('now'))`
-        ).bind(`rnd_${driveId}_2`, driveId).run();
-
-        await env.DB.prepare(
-          `INSERT OR REPLACE INTO rounds (id, drive_id, round_number, round_name, round_type, description, status, is_final_round, created_at)
-           VALUES (?, ?, 3, 'Round 3: Final HR Interview', 'HR', 'Final HR round', 'UPCOMING', 1, datetime('now'))`
-        ).bind(`rnd_${driveId}_3`, driveId).run();
+        driveStatements.push(
+          env.DB.prepare(
+            `INSERT OR REPLACE INTO rounds (id, drive_id, round_number, round_name, round_type, description, status, is_final_round, created_at)
+             VALUES (?, ?, 1, 'Round 1: Screening & Aptitude', 'Aptitude', 'Screening assessment', 'UPCOMING', 0, datetime('now'))`
+          ).bind(`rnd_${driveId}_1`, driveId),
+          env.DB.prepare(
+            `INSERT OR REPLACE INTO rounds (id, drive_id, round_number, round_name, round_type, description, status, is_final_round, created_at)
+             VALUES (?, ?, 2, 'Round 2: Technical Interview', 'Technical', 'Technical evaluation', 'UPCOMING', 0, datetime('now'))`
+          ).bind(`rnd_${driveId}_2`, driveId),
+          env.DB.prepare(
+            `INSERT OR REPLACE INTO rounds (id, drive_id, round_number, round_name, round_type, description, status, is_final_round, created_at)
+             VALUES (?, ?, 3, 'Round 3: Final HR Interview', 'HR', 'Final HR round', 'UPCOMING', 1, datetime('now'))`
+          ).bind(`rnd_${driveId}_3`, driveId)
+        );
       }
+
+      driveStatements.push(
+        ...bumpScopeStatements([SCOPE_TPO, driveScope(driveId), driveStatus !== 'DRAFT' ? SCOPE_PUBLIC : null])
+      );
+      await env.DB.batch(driveStatements);
 
       return jsonResponse({
         id: driveId,
         ...d,
         applicationDeadline,
         retentionExpiresAt,
-        status: d.status || 'UPCOMING',
+        status: driveStatus,
         credentials: {
           coordinatorUsername: coordUser,
           coordinatorPassword: coordPass,
@@ -914,6 +948,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         minimumCgpa: d.minimum_cgpa,
         backlogRule: d.backlog_rule,
         eligibleBranches: JSON.parse(d.eligible_branches || '[]'),
+        eligibleGender: normalizeEligibleGender(d.eligible_gender),
         driveDate: d.drive_date,
         driveTime: d.drive_time,
         location: d.location,
@@ -923,7 +958,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         createdAt: d.created_at,
         updatedAt: d.updated_at,
       }, 200, {
-        'Cache-Control': 'public, max-age=10, s-maxage=30, stale-while-revalidate=60',
+        'Cache-Control': d.status === 'DRAFT' ? 'private, no-cache' : 'public, max-age=15, stale-while-revalidate=30',
       });
     }
 
@@ -945,6 +980,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const minimumCgpa = d.minimumCgpa !== undefined ? Number(d.minimumCgpa) : (existingDrive.minimum_cgpa ?? 7.0);
       const backlogRule = d.backlogRule !== undefined ? (d.backlogRule === 'NOT_APPLICABLE' ? 'NOT_APPLICABLE' : Number(d.backlogRule)) : (existingDrive.backlog_rule ?? 0);
       const eligibleBranches = d.eligibleBranches ? JSON.stringify(d.eligibleBranches) : (existingDrive.eligible_branches ?? '["CSE","IT","ECE"]');
+      const eligibleGender = d.eligibleGender !== undefined ? normalizeEligibleGender(d.eligibleGender) : normalizeEligibleGender(existingDrive.eligible_gender);
       const driveDate = d.driveDate ?? existingDrive.drive_date ?? getIstCalendarDate();
       const applicationDeadline = d.applicationDeadline ?? calculateIstApplicationDeadline(driveDate);
       const retentionExpiresAt = addCalendarMonths(driveDate, 6);
@@ -952,26 +988,27 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const location = d.location ?? existingDrive.location ?? 'Auditorium';
       const status = d.status ?? existingDrive.status ?? 'UPCOMING';
 
-      await env.DB.prepare(
-        `UPDATE drives
-         SET company_name = ?,
-             job_role = ?,
-             package = ?,
-             job_description = ?,
-             eligibility_criteria = ?,
-             minimum_cgpa = ?,
-             backlog_rule = ?,
-             eligible_branches = ?,
-             drive_date = ?,
-             drive_time = ?,
-             location = ?,
-             application_deadline = ?,
-             retention_expires_at = ?,
-             status = ?,
-             updated_at = datetime('now')
-         WHERE id = ?`
-      )
-        .bind(
+      const updateStatements: D1PreparedStatement[] = [
+        env.DB.prepare(
+          `UPDATE drives
+           SET company_name = ?,
+               job_role = ?,
+               package = ?,
+               job_description = ?,
+               eligibility_criteria = ?,
+               minimum_cgpa = ?,
+               backlog_rule = ?,
+               eligible_branches = ?,
+               eligible_gender = ?,
+               drive_date = ?,
+               drive_time = ?,
+               location = ?,
+               application_deadline = ?,
+               retention_expires_at = ?,
+               status = ?,
+               updated_at = datetime('now')
+           WHERE id = ?`
+        ).bind(
           companyName,
           jobRole,
           pkg,
@@ -980,6 +1017,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
           minimumCgpa,
           backlogRule,
           eligibleBranches,
+          eligibleGender,
           driveDate,
           driveTime,
           location,
@@ -987,59 +1025,73 @@ export const onRequest: PagesFunction<Env> = async (context) => {
           retentionExpiresAt,
           status,
           driveId
-        )
-        .run();
+        ),
+      ];
 
       // Ensure recruiter user accounts exist in users table
       const cred = await env.DB.prepare('SELECT * FROM drive_credentials WHERE drive_id = ?').bind(driveId).first<any>();
       if (cred) {
         if (cred.coordinator_username) {
-          await env.DB.prepare(
-            `INSERT OR IGNORE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-          ).bind(
-            `usr_${cred.coordinator_username}`,
-            cred.coordinator_username,
-            cred.coordinator_password_hash || '',
-            cred.coordinator_salt || '',
-            'COORDINATOR',
-            driveId,
-            companyName,
-            `Coordinator (${companyName})`
-          ).run();
+          updateStatements.push(
+            env.DB.prepare(
+              `INSERT OR IGNORE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+            ).bind(
+              `usr_${cred.coordinator_username}`,
+              cred.coordinator_username,
+              cred.coordinator_password_hash || '',
+              cred.coordinator_salt || '',
+              'COORDINATOR',
+              driveId,
+              companyName,
+              `Coordinator (${companyName})`
+            )
+          );
         }
         if (cred.hr_username) {
-          await env.DB.prepare(
-            `INSERT OR IGNORE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-          ).bind(
-            `usr_${cred.hr_username}`,
-            cred.hr_username,
-            cred.hr_password_hash || '',
-            cred.hr_salt || '',
-            'HR',
-            driveId,
-            companyName,
-            `HR (${companyName})`
-          ).run();
+          updateStatements.push(
+            env.DB.prepare(
+              `INSERT OR IGNORE INTO users (id, username, password_hash, salt, role, drive_id, company_name, full_name, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+            ).bind(
+              `usr_${cred.hr_username}`,
+              cred.hr_username,
+              cred.hr_password_hash || '',
+              cred.hr_salt || '',
+              'HR',
+              driveId,
+              companyName,
+              `HR (${companyName})`
+            )
+          );
         }
       }
 
       // Dynamic credential invalidation and session termination upon drive status changes
       if (status === 'COMPLETED' || status === 'CANCELLED') {
-        await env.DB.prepare(
-          `UPDATE users
-           SET is_active = 0,
-               token_version = COALESCE(token_version, 1) + 1
-           WHERE drive_id = ? AND role IN ('HR', 'COORDINATOR')`
-        ).bind(driveId).run();
+        updateStatements.push(
+          env.DB.prepare(
+            `UPDATE users
+             SET is_active = 0,
+                 token_version = COALESCE(token_version, 1) + 1
+             WHERE drive_id = ? AND role IN ('HR', 'COORDINATOR')`
+          ).bind(driveId)
+        );
       } else if (status === 'ONGOING' || status === 'UPCOMING') {
-        await env.DB.prepare(
-          `UPDATE users
-           SET is_active = 1
-           WHERE drive_id = ? AND role IN ('HR', 'COORDINATOR')`
-        ).bind(driveId).run();
+        updateStatements.push(
+          env.DB.prepare(
+            `UPDATE users
+             SET is_active = 1
+             WHERE drive_id = ? AND role IN ('HR', 'COORDINATOR')`
+          ).bind(driveId)
+        );
       }
+
+      const touchesPublic = status !== 'DRAFT' || existingDrive.status !== 'DRAFT';
+      updateStatements.push(
+        ...bumpScopeStatements([SCOPE_TPO, driveScope(driveId), touchesPublic ? SCOPE_PUBLIC : null])
+      );
+      await env.DB.batch(updateStatements);
 
       return jsonResponse({
         id: driveId,
@@ -1051,6 +1103,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         minimumCgpa,
         backlogRule,
         eligibleBranches: typeof eligibleBranches === 'string' ? JSON.parse(eligibleBranches) : eligibleBranches,
+        eligibleGender,
         driveDate,
         driveTime,
         location,
@@ -1059,14 +1112,38 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       });
     }
 
-    // Purge Drive: DELETE /api/drives/:id/purge (M4: Atomic & clean wipe of all drive-scoped records)
+    // Archives list: GET /api/archives (TPO Only - parity with Express)
+    if (path === '/api/archives' && method === 'GET') {
+      const auth = await requireAuth(['TPO']);
+      if (auth.error) return auth.error;
+      const { results } = await env.DB.prepare('SELECT * FROM drive_archives ORDER BY archived_at DESC').all();
+      return jsonResponse(results || []);
+    }
+
+    // Purge Drive: DELETE /api/drives/:id/purge (Atomic & clean wipe preserving Student Master DB + archive log)
     const purgeMatch = path.match(/^\/api\/drives\/([a-zA-Z0-9_-]+)\/purge$/);
     if (purgeMatch && method === 'DELETE') {
       const auth = await requireAuth(['TPO']);
       if (auth.error) return auth.error;
 
       const driveId = purgeMatch[1];
+      const drive = await env.DB.prepare('SELECT * FROM drives WHERE id = ?').bind(driveId).first<any>();
+      if (!drive) return jsonResponse({ error: 'Drive not found' }, 404);
+
+      const archiveId = `arch_${Date.now()}`;
       const purgeStatements = [
+        env.DB.prepare(
+          `INSERT INTO drive_archives (id, drive_id, company_name, drive_date, archive_filename, archived_at, archived_by, metadata_json)
+           VALUES (?, ?, ?, ?, ?, datetime('now'), ?, ?)`
+        ).bind(
+          archiveId,
+          driveId,
+          drive.company_name,
+          drive.drive_date,
+          `IRON_ARCHIVE_${String(drive.company_name || 'drive').replace(/[^a-zA-Z0-9]/g, '_')}_${drive.drive_date}.zip`,
+          auth.user?.username || 'TPO',
+          JSON.stringify(drive)
+        ),
         env.DB.prepare('DELETE FROM placements WHERE drive_id = ?').bind(driveId),
         env.DB.prepare('DELETE FROM evaluations WHERE round_id IN (SELECT id FROM rounds WHERE drive_id = ?)').bind(driveId),
         env.DB.prepare('DELETE FROM round_results WHERE drive_id = ?').bind(driveId),
@@ -1078,9 +1155,10 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         env.DB.prepare('DELETE FROM drive_credentials WHERE drive_id = ?').bind(driveId),
         env.DB.prepare('DELETE FROM users WHERE drive_id = ?').bind(driveId),
         env.DB.prepare('DELETE FROM drives WHERE id = ?').bind(driveId),
+        ...bumpScopeStatements([SCOPE_PUBLIC, SCOPE_TPO, driveScope(driveId)]),
       ];
       await env.DB.batch(purgeStatements);
-      return jsonResponse({ success: true });
+      return jsonResponse({ success: true, archiveId });
     }
 
     // Drive credentials: /api/drives/:id/credentials
@@ -1102,16 +1180,17 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     // 3. Students: /api/students
     const studentByRollMatch = path.match(/^\/api\/students\/by-roll\/([a-zA-Z0-9_%-]+)$/);
     if (studentByRollMatch && method === 'GET') {
+      const cleanRoll = decodeURIComponent(studentByRollMatch[1]).trim().toUpperCase();
       const clientIp = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon';
-      if (!checkLookupRateLimit(clientIp)) {
+      const limitCheck = checkCampusLookupRateLimit(clientIp, cleanRoll);
+      if (!limitCheck.allowed) {
         return jsonResponse(
-          { error: 'Rate limit exceeded: Maximum 3 student lookups per minute. Please try again later.' },
+          { error: limitCheck.reason || 'Rate limit exceeded. Please try again shortly.' },
           429,
-          { 'Retry-After': '60', 'Cache-Control': 'no-store, private' }
+          { 'Retry-After': String(limitCheck.retryAfterSec || 30), 'Cache-Control': 'no-store, private' }
         );
       }
 
-      const cleanRoll = decodeURIComponent(studentByRollMatch[1]).trim().toUpperCase();
       const s = await env.DB.prepare('SELECT * FROM students WHERE UPPER(roll_number) = ?').bind(cleanRoll).first<any>();
       if (!s) {
         return jsonResponse(
@@ -1146,27 +1225,26 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const auth = await requireAuth(['TPO', 'COORDINATOR', 'HR']);
       if (auth.error) return auth.error;
 
-      const search = url.searchParams.get('search') || '';
-      const branch = url.searchParams.get('branch') || '';
-      const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10));
-      const limit = Math.min(2000, Math.max(1, parseInt(url.searchParams.get('limit') || '2000', 10)));
+      const search = (url.searchParams.get('search') || '').trim();
+      const branch = (url.searchParams.get('branch') || '').trim();
+      const isPaginated = url.searchParams.get('paginated') === '1';
+      const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
+      const requestedLimit = parseInt(url.searchParams.get('limit') || (isPaginated ? '50' : '2000'), 10) || (isPaginated ? 50 : 2000);
+      const limit = Math.min(isPaginated ? 500 : 10000, Math.max(1, requestedLimit));
       const offset = (page - 1) * limit;
 
-      let sql = 'SELECT * FROM students WHERE 1=1';
+      let whereSql = ' WHERE 1=1';
       const params: any[] = [];
       if (search) {
-        sql += ' AND (roll_number LIKE ? OR full_name LIKE ? OR email LIKE ?)';
+        whereSql += ' AND (roll_number LIKE ? OR full_name LIKE ? OR email LIKE ?)';
         params.push(`%${search}%`, `%${search}%`, `%${search}%`);
       }
       if (branch && branch !== 'ALL') {
-        sql += ' AND branch = ?';
+        whereSql += ' AND branch = ?';
         params.push(branch);
       }
-      sql += ' ORDER BY roll_number ASC LIMIT ? OFFSET ?';
-      params.push(limit, offset);
 
-      const { results } = await env.DB.prepare(sql).bind(...params).all();
-      const mapped = results.map((s: any) => ({
+      const mapStudent = (s: any) => ({
         id: s.id,
         rollNumber: s.roll_number,
         fullName: s.full_name,
@@ -1174,17 +1252,38 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         phone: s.phone,
         branch: s.branch,
         college: s.college || 'Institute of Engineering & Technology',
-        department: s.department || s.branch,
+        department: s.department || BRANCH_DEPT_MAP[s.branch] || s.branch,
         academicYear: s.academic_year || '2023-2027',
         cgpa: s.cgpa,
-        activeBacklogs: s.active_backlogs,
-        historyOfBacklogs: s.history_of_backlogs,
-        backlogCount: s.active_backlogs,
+        activeBacklogs: s.active_backlogs ?? 0,
+        historyOfBacklogs: s.history_of_backlogs ?? 0,
+        backlogCount: s.active_backlogs ?? 0,
         gender: s.gender,
+        isActive: Boolean(s.is_active ?? 1),
         createdAt: s.created_at,
         updatedAt: s.updated_at,
-      }));
-      return jsonResponse(mapped);
+      });
+
+      if (isPaginated) {
+        const [countRow, dataRes] = await Promise.all([
+          env.DB.prepare(`SELECT COUNT(*) as total FROM students${whereSql}`).bind(...params).first<any>(),
+          env.DB.prepare(`SELECT * FROM students${whereSql} ORDER BY roll_number ASC LIMIT ? OFFSET ?`).bind(...params, limit, offset).all(),
+        ]);
+        const total = Number(countRow?.total || 0);
+        return jsonResponse({
+          items: (dataRes.results || []).map(mapStudent),
+          total,
+          page,
+          limit,
+          totalPages: Math.max(1, Math.ceil(total / limit)),
+        });
+      }
+
+      const { results } = await env.DB
+        .prepare(`SELECT * FROM students${whereSql} ORDER BY roll_number ASC LIMIT ? OFFSET ?`)
+        .bind(...params, limit, offset)
+        .all();
+      return jsonResponse((results || []).map(mapStudent));
     }
 
     // Create Student: POST /api/students
@@ -1205,11 +1304,11 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       }
 
       const id = s.id || `std_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-      await env.DB.prepare(
-        `INSERT INTO students (id, roll_number, full_name, email, phone, college, branch, department, academic_year, cgpa, active_backlogs, history_of_backlogs, gender, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
-      )
-        .bind(
+      await env.DB.batch([
+        env.DB.prepare(
+          `INSERT INTO students (id, roll_number, full_name, email, phone, college, branch, department, academic_year, cgpa, active_backlogs, history_of_backlogs, gender, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
+        ).bind(
           id,
           cleanRoll,
           s.fullName,
@@ -1220,11 +1319,12 @@ export const onRequest: PagesFunction<Env> = async (context) => {
           s.department || BRANCH_DEPT_MAP[s.branch] || s.branch || 'Engineering',
           s.academicYear || s.academic_year || '2023-2027',
           Number(s.cgpa ?? 0),
-          Number(s.activeBacklogs || s.active_backlogs) || 0,
+          Number(s.activeBacklogs ?? s.backlogCount ?? s.active_backlogs ?? 0),
           Number(s.historyOfBacklogs || s.history_of_backlogs) || 0,
-          s.gender || 'MALE'
-        )
-        .run();
+          normalizeGender(s.gender)
+        ),
+        ...bumpScopeStatements([SCOPE_STUDENTS, SCOPE_TPO]),
+      ]);
 
       return jsonResponse({ id, rollNumber: cleanRoll, ...s }, 201);
     }
@@ -1239,27 +1339,28 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const s = (await request.json()) as any;
       const cleanRoll = (s.rollNumber || s.roll_number || '').trim().toUpperCase();
 
-      await env.DB.prepare(
-        `UPDATE students
-         SET roll_number = ?, full_name = ?, email = ?, phone = ?, college = ?, branch = ?, department = ?, academic_year = ?, cgpa = ?, active_backlogs = ?, history_of_backlogs = ?, gender = ?, updated_at = datetime('now')
-         WHERE id = ?`
-      )
-        .bind(
+      await env.DB.batch([
+        env.DB.prepare(
+          `UPDATE students
+           SET roll_number = ?, full_name = ?, email = ?, phone = ?, college = ?, branch = ?, department = ?, academic_year = ?, cgpa = ?, active_backlogs = ?, history_of_backlogs = ?, gender = ?, updated_at = datetime('now')
+           WHERE id = ?`
+        ).bind(
           cleanRoll,
           s.fullName,
           s.email,
           s.phone,
           s.college,
           s.branch,
-          s.department,
-          s.academicYear ?? s.academic_year,
-          s.cgpa,
-          s.activeBacklogs ?? s.active_backlogs ?? 0,
-          s.historyOfBacklogs ?? s.history_of_backlogs ?? 0,
-          s.gender,
+          s.department || BRANCH_DEPT_MAP[s.branch] || s.branch || 'Engineering',
+          s.academicYear ?? s.academic_year ?? '2023-2027',
+          Number(s.cgpa ?? 0),
+          Number(s.activeBacklogs ?? s.backlogCount ?? s.active_backlogs ?? 0),
+          Number(s.historyOfBacklogs ?? s.history_of_backlogs ?? 0),
+          normalizeGender(s.gender),
           id
-        )
-        .run();
+        ),
+        ...bumpScopeStatements([SCOPE_STUDENTS, SCOPE_TPO]),
+      ]);
 
       return jsonResponse({ id, ...s });
     }
@@ -1270,11 +1371,14 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       if (auth.error) return auth.error;
 
       const id = studentMatch[1];
-      await env.DB.prepare('DELETE FROM students WHERE id = ?').bind(id).run();
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM students WHERE id = ?').bind(id),
+        ...bumpScopeStatements([SCOPE_STUDENTS, SCOPE_TPO]),
+      ]);
       return jsonResponse({ success: true });
     }
 
-    // Bulk Import Students: POST /api/students/bulk-import
+    // Bulk Import Students: POST /api/students/bulk-import (Chunked D1-safe lookup & batched writes)
     if (path === '/api/students/bulk-import' && method === 'POST') {
       const auth = await requireAuth(['TPO']);
       if (auth.error) return auth.error;
@@ -1283,57 +1387,82 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         return jsonResponse({ error: 'Expected students array' }, 400);
       }
 
-      let inserted = 0;
-      let updated = 0;
+      const validRows: Array<{ roll: string; data: any }> = [];
       let errors = 0;
-
+      const seenRolls = new Set<string>();
       for (const s of rawStudents) {
         const cleanRoll = (s.rollNumber || s.roll_number || '').trim().toUpperCase();
         if (!cleanRoll || !s.fullName) {
           errors++;
           continue;
         }
+        if (!seenRolls.has(cleanRoll)) {
+          seenRolls.add(cleanRoll);
+          validRows.push({ roll: cleanRoll, data: s });
+        }
+      }
 
-        const existing = await env.DB.prepare(
-          'SELECT id FROM students WHERE UPPER(roll_number) = ?'
-        ).bind(cleanRoll).first<any>();
+      const existingMap = new Map<string, string>();
+      for (const rollChunk of chunkArray(validRows.map((r) => r.roll))) {
+        const placeholders = rollChunk.map(() => '?').join(',');
+        const { results } = await env.DB
+          .prepare(`SELECT id, UPPER(roll_number) as roll_key FROM students WHERE UPPER(roll_number) IN (${placeholders})`)
+          .bind(...rollChunk)
+          .all<any>();
+        for (const row of results || []) {
+          existingMap.set(row.roll_key, row.id);
+        }
+      }
 
+      let inserted = 0;
+      let updated = 0;
+      const writeStatements: D1PreparedStatement[] = [];
+
+      for (const { roll: cleanRoll, data: s } of validRows) {
         const values = [
           s.fullName || s.full_name,
-          s.email ?? '',
+          s.email || `${cleanRoll.toLowerCase()}@college.edu`,
           s.phone ?? '',
-          s.college ?? '',
-          s.branch ?? '',
-          s.department ?? '',
-          s.academicYear ?? s.academic_year ?? '',
+          s.college || 'Institute of Engineering & Technology',
+          String(s.branch || 'CSE').trim().toUpperCase(),
+          s.department || BRANCH_DEPT_MAP[String(s.branch || '').trim().toUpperCase()] || s.branch || 'Engineering',
+          s.academicYear ?? s.academic_year ?? '2023-2027',
           Number(s.cgpa ?? 0),
           Number(s.backlogCount ?? s.activeBacklogs ?? s.active_backlogs ?? 0),
           Number(s.historyOfBacklogs ?? s.history_of_backlogs ?? 0),
-          s.gender ?? 'Other',
+          normalizeGender(s.gender),
         ];
-
-        if (existing) {
-          await env.DB.prepare(
-            `UPDATE students
-             SET roll_number = ?, full_name = ?, email = ?, phone = ?, college = ?, branch = ?,
-                 department = ?, academic_year = ?, cgpa = ?, active_backlogs = ?,
-                 history_of_backlogs = ?, gender = ?, updated_at = datetime('now')
-             WHERE id = ?`
-          ).bind(
-            cleanRoll, values[0], values[1], values[2], values[3], values[4],
-            values[5], values[6], values[7], values[8], values[9], values[10], existing.id
-          ).run();
+        const existingId = existingMap.get(cleanRoll);
+        if (existingId) {
+          writeStatements.push(
+            env.DB.prepare(
+              `UPDATE students
+               SET roll_number = ?, full_name = ?, email = ?, phone = ?, college = ?, branch = ?,
+                   department = ?, academic_year = ?, cgpa = ?, active_backlogs = ?,
+                   history_of_backlogs = ?, gender = ?, updated_at = datetime('now')
+               WHERE id = ?`
+            ).bind(cleanRoll, ...values, existingId)
+          );
           updated++;
         } else {
-          const id = s.id || `std_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
-          await env.DB.prepare(
-            `INSERT INTO students
-             (id, roll_number, full_name, email, phone, college, branch, department, academic_year,
-              cgpa, active_backlogs, history_of_backlogs, gender, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
-          ).bind(id, cleanRoll, ...values).run();
+          const id = s.id || `std_${Date.now()}_${Math.random().toString(36).substring(2, 7)}_${inserted}`;
+          writeStatements.push(
+            env.DB.prepare(
+              `INSERT INTO students
+               (id, roll_number, full_name, email, phone, college, branch, department, academic_year,
+                cgpa, active_backlogs, history_of_backlogs, gender, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`
+            ).bind(id, cleanRoll, ...values)
+          );
           inserted++;
         }
+      }
+
+      for (const stmtChunk of chunkArray(writeStatements, 80)) {
+        await env.DB.batch(stmtChunk);
+      }
+      if (writeStatements.length > 0) {
+        await env.DB.batch(bumpScopeStatements([SCOPE_STUDENTS, SCOPE_TPO]));
       }
 
       return jsonResponse({ total: rawStudents.length, inserted, updated, errors });
@@ -1363,12 +1492,15 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         placedAt: p.placed_at,
         sourceRoundId: p.source_round_id,
       }));
-      return jsonResponse(mapped);
+      return jsonResponse(mapped, 200, {
+        'Cache-Control': 'public, max-age=15, stale-while-revalidate=30',
+      });
     }
 
     // 5. Rounds: GET /api/rounds/drive/:driveId, POST /api/rounds, DELETE /api/rounds/:id
     const roundsMatch = path.match(/^\/api\/rounds\/drive\/([a-zA-Z0-9_-]+)$/);
     if (roundsMatch && method === 'GET') {
+      const drive = await env.DB.prepare('SELECT status FROM drives WHERE id = ?').bind(roundsMatch[1]).first<any>();
       const { results } = await env.DB.prepare('SELECT * FROM rounds WHERE drive_id = ? ORDER BY round_number ASC').bind(roundsMatch[1]).all();
       const mapped = results.map((r: any) => ({
         id: r.id,
@@ -1381,7 +1513,9 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         isFinalRound: Boolean(r.is_final_round),
         createdAt: r.created_at,
       }));
-      return jsonResponse(mapped);
+      return jsonResponse(mapped, 200, {
+        'Cache-Control': drive && drive.status !== 'DRAFT' ? 'public, max-age=15, stale-while-revalidate=30' : 'private, no-cache',
+      });
     }
 
     if (path === '/api/rounds' && method === 'POST') {
@@ -1391,11 +1525,11 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       if (!r.driveId) return jsonResponse({ error: 'driveId is required' }, 400);
 
       const roundId = r.id || `rnd_${r.driveId}_${Date.now()}`;
-      await env.DB.prepare(
-        `INSERT OR REPLACE INTO rounds (id, drive_id, round_number, round_name, round_type, description, status, is_final_round, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-      )
-        .bind(
+      await env.DB.batch([
+        env.DB.prepare(
+          `INSERT OR REPLACE INTO rounds (id, drive_id, round_number, round_name, round_type, description, status, is_final_round, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+        ).bind(
           roundId,
           r.driveId,
           r.roundNumber || 1,
@@ -1404,8 +1538,9 @@ export const onRequest: PagesFunction<Env> = async (context) => {
           r.description || '',
           r.status || 'UPCOMING',
           r.isFinalRound ? 1 : 0
-        )
-        .run();
+        ),
+        ...bumpScopeStatements([driveScope(r.driveId), SCOPE_TPO, SCOPE_PUBLIC]),
+      ]);
 
       return jsonResponse({ id: roundId, ...r }, 201);
     }
@@ -1415,9 +1550,13 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const auth = await requireAuth(['TPO']);
       if (auth.error) return auth.error;
       const roundId = deleteRoundMatch[1];
-      await env.DB.prepare('DELETE FROM rounds WHERE id = ?').bind(roundId).run();
-      await env.DB.prepare('DELETE FROM batches WHERE round_id = ?').bind(roundId).run();
-      await env.DB.prepare('DELETE FROM round_candidates WHERE round_id = ?').bind(roundId).run();
+      const round = await env.DB.prepare('SELECT drive_id FROM rounds WHERE id = ?').bind(roundId).first<any>();
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM rounds WHERE id = ?').bind(roundId),
+        env.DB.prepare('DELETE FROM batches WHERE round_id = ?').bind(roundId),
+        env.DB.prepare('DELETE FROM round_candidates WHERE round_id = ?').bind(roundId),
+        ...bumpScopeStatements([round?.drive_id ? driveScope(round.drive_id) : null, SCOPE_TPO, SCOPE_PUBLIC]),
+      ]);
       return jsonResponse({ success: true });
     }
 
@@ -1441,6 +1580,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         overrideBy: a.override_by,
         overrideAt: a.override_at,
         appliedAt: a.applied_at,
+        status: a.status || 'APPLIED',
       }));
       return jsonResponse(mapped);
     }
@@ -1457,8 +1597,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       // Single consolidated read query using index-backed covering lookup
       const row = await env.DB.prepare(
         `SELECT 
-           d.id as drive_id, d.company_name, d.application_deadline, d.minimum_cgpa, d.backlog_rule, d.eligible_branches, d.status as drive_status,
-           s.id as student_id, s.roll_number, s.full_name, s.email as student_email, s.phone as student_phone, s.branch as student_branch, s.cgpa as student_cgpa, s.active_backlogs as student_backlogs,
+           d.id as drive_id, d.company_name, d.application_deadline, d.minimum_cgpa, d.backlog_rule, d.eligible_branches, d.eligible_gender, d.status as drive_status,
+           s.id as student_id, s.roll_number, s.full_name, s.email as student_email, s.phone as student_phone, s.branch as student_branch, s.cgpa as student_cgpa, s.active_backlogs as student_backlogs, s.gender as student_gender,
            a.id as existing_app_id,
            r.id as round1_id
          FROM drives d
@@ -1509,7 +1649,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         row.backlog_rule === undefined ||
         Number(row.student_backlogs) <= Number(row.backlog_rule);
 
-      const isEligible = branchEligible && cgpaEligible && backlogOk;
+      const genderEligible = isGenderEligible(row.eligible_gender, row.student_gender);
+      const isEligible = branchEligible && cgpaEligible && backlogOk && genderEligible;
 
       const appId = `app_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
       const appEmail = email || row.student_email || `${cleanRoll.toLowerCase()}@college.edu`;
@@ -1529,6 +1670,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         ).bind(`cand_${row.round1_id}_${row.student_id}`, driveId, row.round1_id, row.student_id, appId);
         batchStatements.push(insertCand);
       }
+
+      batchStatements.push(...bumpScopeStatements([driveScope(driveId), SCOPE_TPO]));
 
       let batchSuccess = false;
       let lastBatchError: any = null;
@@ -1585,23 +1728,24 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const app = await env.DB.prepare('SELECT * FROM applications WHERE id = ?').bind(appId).first<any>();
       if (!app) return jsonResponse({ error: 'Application not found' }, 404);
 
-      await env.DB.prepare(
-        `UPDATE applications
-         SET eligibility_status = 'ELIGIBLE', eligibility_override = 1, override_reason = ?, override_by = ?, override_at = datetime('now')
-         WHERE id = ?`
-      )
-        .bind(reason, auth.user.username || 'TPO', appId)
-        .run();
-
       const round1 = await env.DB.prepare('SELECT id FROM rounds WHERE drive_id = ? AND round_number = 1').bind(app.drive_id).first<any>();
+      const overrideStatements: D1PreparedStatement[] = [
+        env.DB.prepare(
+          `UPDATE applications
+           SET eligibility_status = 'ELIGIBLE', eligibility_override = 1, override_reason = ?, override_by = ?, override_at = datetime('now')
+           WHERE id = ?`
+        ).bind(reason, auth.user.username || 'TPO', appId),
+      ];
       if (round1) {
-        await env.DB.prepare(
-          `INSERT OR IGNORE INTO round_candidates (id, drive_id, round_id, student_id, application_id, entry_status, created_at)
-           VALUES (?, ?, ?, ?, ?, 'ACTIVE', datetime('now'))`
-        )
-          .bind(`cand_${round1.id}_${app.student_id}`, app.drive_id, round1.id, app.student_id, appId)
-          .run();
+        overrideStatements.push(
+          env.DB.prepare(
+            `INSERT OR IGNORE INTO round_candidates (id, drive_id, round_id, student_id, application_id, entry_status, created_at)
+             VALUES (?, ?, ?, ?, ?, 'ACTIVE', datetime('now'))`
+          ).bind(`cand_${round1.id}_${app.student_id}`, app.drive_id, round1.id, app.student_id, appId)
+        );
       }
+      overrideStatements.push(...bumpScopeStatements([driveScope(app.drive_id), SCOPE_TPO]));
+      await env.DB.batch(overrideStatements);
 
       return jsonResponse({ success: true });
     }
@@ -1681,11 +1825,11 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       let targetStatus = (status === 'DRAFT' || status === 'ACTIVE' || status === 'OPEN') ? status : 'OPEN';
 
       try {
-        await env.DB.prepare(
-          `INSERT INTO batches (id, round_id, drive_id, batch_name, capacity_type, capacity, status, created_by, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
-        )
-          .bind(
+        await env.DB.batch([
+          env.DB.prepare(
+            `INSERT INTO batches (id, round_id, drive_id, batch_name, capacity_type, capacity, status, created_by, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`
+          ).bind(
             batchId,
             roundId,
             actualDriveId,
@@ -1694,17 +1838,18 @@ export const onRequest: PagesFunction<Env> = async (context) => {
             capacityType === 'LIMITED' ? Number(capacity) || 30 : null,
             targetStatus,
             user?.username || 'Coordinator'
-          )
-          .run();
+          ),
+          ...bumpScopeStatements([driveScope(actualDriveId), SCOPE_TPO]),
+        ]);
       } catch (insertErr: any) {
         // Safe backward compatibility fallback if database has older CHECK constraint ('DRAFT', 'ACTIVE', 'SUBMITTED')
         if (insertErr?.message?.includes('CHECK constraint failed') && targetStatus === 'OPEN') {
           targetStatus = 'ACTIVE';
-          await env.DB.prepare(
-            `INSERT INTO batches (id, round_id, drive_id, batch_name, capacity_type, capacity, status, created_by, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, datetime('now'))`
-          )
-            .bind(
+          await env.DB.batch([
+            env.DB.prepare(
+              `INSERT INTO batches (id, round_id, drive_id, batch_name, capacity_type, capacity, status, created_by, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, datetime('now'))`
+            ).bind(
               batchId,
               roundId,
               actualDriveId,
@@ -1712,8 +1857,9 @@ export const onRequest: PagesFunction<Env> = async (context) => {
               capacityType || 'LIMITED',
               capacityType === 'LIMITED' ? Number(capacity) || 30 : null,
               user?.username || 'Coordinator'
-            )
-            .run();
+            ),
+            ...bumpScopeStatements([driveScope(actualDriveId), SCOPE_TPO]),
+          ]);
         } else {
           throw insertErr;
         }
@@ -1737,10 +1883,13 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       if (batch.status === 'SUBMITTED') {
         return jsonResponse({ error: 'Cannot delete a frozen/submitted batch' }, 403);
       }
-      await env.DB.prepare('DELETE FROM batches WHERE id = ?').bind(batchId).run();
-      await env.DB.prepare('DELETE FROM batch_students WHERE batch_id = ?').bind(batchId).run();
-      await env.DB.prepare('DELETE FROM evaluations WHERE batch_id = ?').bind(batchId).run();
-      await env.DB.prepare('DELETE FROM round_results WHERE batch_id = ?').bind(batchId).run();
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM batch_students WHERE batch_id = ?').bind(batchId),
+        env.DB.prepare('DELETE FROM evaluations WHERE batch_id = ?').bind(batchId),
+        env.DB.prepare('DELETE FROM round_results WHERE batch_id = ?').bind(batchId),
+        env.DB.prepare('DELETE FROM batches WHERE id = ?').bind(batchId),
+        ...bumpScopeStatements([driveScope(batch.drive_id), SCOPE_TPO]),
+      ]);
       return jsonResponse({ success: true });
     }
 
@@ -1769,7 +1918,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       return jsonResponse(mapped);
     }
 
-    // Assign Students to Batch: POST /api/batches/:id/assign (Capacity Guard enforced)
+    // Assign Students to Batch: POST /api/batches/:id/assign (Atomic SQL Capacity & Uniqueness Guard + Chunked D1 Queries)
     const assignMatch = path.match(/^\/api\/batches\/([a-zA-Z0-9_-]+)\/assign$/);
     if (assignMatch && method === 'POST') {
       const auth = await requireAuth(['COORDINATOR', 'TPO']);
@@ -1777,7 +1926,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
       const batchId = assignMatch[1];
       const body = (await request.json()) as any;
-      const studentIds = Array.isArray(body?.studentIds) ? body.studentIds : [];
+      const rawStudentIds = Array.isArray(body?.studentIds) ? body.studentIds : [];
+      const studentIds = Array.from(new Set(rawStudentIds.map((s: any) => String(s || '').trim()).filter(Boolean))) as string[];
       if (studentIds.length === 0) {
         return jsonResponse({ error: 'studentIds array is required' }, 400);
       }
@@ -1791,7 +1941,6 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         return jsonResponse({ error: 'Cannot add candidates to a frozen/submitted batch' }, 403);
       }
 
-      // Capacity Guard (Finding H6)
       const currentCountRow = await env.DB.prepare('SELECT COUNT(*) as count FROM batch_students WHERE batch_id = ?').bind(batchId).first<any>();
       const currentCount = currentCountRow ? Number(currentCountRow.count) : 0;
       if (batch.capacity_type === 'LIMITED' && batch.capacity !== null) {
@@ -1802,29 +1951,69 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         }
       }
 
-      // Pre-validate candidates already assigned in this round (Rule 15: UNIQUE(round_id, student_id))
-      const placeholders = studentIds.map(() => '?').join(',');
-      const existingRows = await env.DB
-        .prepare(`SELECT student_id FROM batch_students WHERE round_id = ? AND student_id IN (${placeholders})`)
-        .bind(batch.round_id, ...studentIds)
-        .all<any>();
-
-      const assignedSet = new Set((existingRows.results || []).map((r: any) => r.student_id));
-      const validStudentIds = studentIds.filter((id: string) => !assignedSet.has(id));
-
-      const assignStatements = validStudentIds.map((sid: string) =>
-        env.DB.prepare(
-          `INSERT INTO batch_students (id, batch_id, round_id, drive_id, student_id, assigned_at)
-           VALUES (?, ?, ?, ?, ?, datetime('now'))
-           ON CONFLICT(round_id, student_id) DO NOTHING`
-        ).bind(`bs_${batchId}_${sid}`, batchId, batch.round_id, batch.drive_id, sid)
-      );
-
-      if (assignStatements.length > 0) {
-        await env.DB.batch(assignStatements);
+      // Chunked pre-validation (D1 max 100 bound params/statement)
+      const assignedSet = new Set<string>();
+      for (const idChunk of chunkArray(studentIds)) {
+        const placeholders = idChunk.map(() => '?').join(',');
+        const existingRows = await env.DB
+          .prepare(`SELECT student_id FROM batch_students WHERE round_id = ? AND student_id IN (${placeholders})`)
+          .bind(batch.round_id, ...idChunk)
+          .all<any>();
+        for (const r of existingRows.results || []) {
+          assignedSet.add(r.student_id);
+        }
       }
 
-      return jsonResponse({ success: true, added: validStudentIds.length });
+      const validStudentIds = studentIds.filter((id: string) => !assignedSet.has(id));
+      const errors = studentIds
+        .filter((id: string) => assignedSet.has(id))
+        .map((id: string) => `Student ${id} is already assigned to a batch in this round.`);
+
+      let added = 0;
+      if (validStudentIds.length > 0) {
+        const assignStatements = validStudentIds.map((sid: string) =>
+          env.DB.prepare(
+            `INSERT INTO batch_students (id, batch_id, round_id, drive_id, student_id, assigned_at)
+             SELECT ?, ?, ?, ?, ?, datetime('now')
+             WHERE (
+               (SELECT capacity_type FROM batches WHERE id = ?) != 'LIMITED'
+               OR (SELECT capacity FROM batches WHERE id = ?) IS NULL
+               OR (SELECT COUNT(*) FROM batch_students WHERE batch_id = ?) < (SELECT capacity FROM batches WHERE id = ?)
+             )
+             AND NOT EXISTS (
+               SELECT 1 FROM batch_students WHERE round_id = ? AND student_id = ?
+             )`
+          ).bind(
+            `bs_${batchId}_${sid}`,
+            batchId,
+            batch.round_id,
+            batch.drive_id,
+            sid,
+            batchId,
+            batchId,
+            batchId,
+            batchId,
+            batch.round_id,
+            sid
+          )
+        );
+
+        for (const stmtChunk of chunkArray(assignStatements, 80)) {
+          const results = await env.DB.batch(stmtChunk);
+          for (const r of results || []) {
+            added += Number(r?.meta?.changes || 0);
+          }
+        }
+
+        if (added > 0) {
+          await env.DB.batch(bumpScopeStatements([driveScope(batch.drive_id), SCOPE_TPO]));
+        }
+        if (added < validStudentIds.length) {
+          errors.push(`${validStudentIds.length - added} student(s) could not be added due to batch capacity or concurrent assignment.`);
+        }
+      }
+
+      return jsonResponse({ success: true, added, errors });
     }
 
     // Remove Student from Batch: POST /api/batches/:id/remove
@@ -1843,7 +2032,10 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       if (batch.status === 'SUBMITTED') {
         return jsonResponse({ error: 'Cannot remove candidates from a frozen/submitted batch' }, 403);
       }
-      await env.DB.prepare('DELETE FROM batch_students WHERE batch_id = ? AND student_id = ?').bind(batchId, studentId).run();
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM batch_students WHERE batch_id = ? AND student_id = ?').bind(batchId, studentId),
+        ...bumpScopeStatements([driveScope(batch.drive_id), SCOPE_TPO]),
+      ]);
       return jsonResponse({ success: true });
     }
 
@@ -1907,12 +2099,20 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         latestByStudent.set(studentId, action);
       }
 
+      // Chunked membership verification (replaces N+1 per-student queries)
       const studentIds = Array.from(latestByStudent.keys());
-      const membershipStatements = studentIds.map((studentId) =>
-        env.DB.prepare('SELECT id FROM batch_students WHERE batch_id = ? AND student_id = ?').bind(batchId, studentId)
-      );
-      const memberships = await Promise.all(membershipStatements.map((statement) => statement.first<any>()));
-      if (memberships.some((membership) => !membership)) {
+      const memberSet = new Set<string>();
+      for (const studentChunk of chunkArray(studentIds)) {
+        const placeholders = studentChunk.map(() => '?').join(',');
+        const { results } = await env.DB
+          .prepare(`SELECT student_id FROM batch_students WHERE batch_id = ? AND student_id IN (${placeholders})`)
+          .bind(batchId, ...studentChunk)
+          .all<any>();
+        for (const row of results || []) {
+          memberSet.add(row.student_id);
+        }
+      }
+      if (memberSet.size !== studentIds.length) {
         return jsonResponse({ error: 'Every student must belong to the specified batch' }, 400);
       }
 
@@ -1926,6 +2126,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
            VALUES (?, ?, ?, ?, ?, '', datetime('now'), ?)`
         ).bind(`eval_${batchId}_${studentId}`, batchId, batch.round_id, studentId, action, user?.username || 'HR');
       });
+      statements.push(...bumpScopeStatements([driveScope(batch.drive_id), SCOPE_TPO]));
       await env.DB.batch(statements);
       return jsonResponse({ success: true, savedCount: latestByStudent.size });
     }
@@ -1962,15 +2163,21 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       }
 
       if (!action || action === 'NONE') {
-        await env.DB.prepare('DELETE FROM evaluations WHERE batch_id = ? AND student_id = ?').bind(batchId, studentId).run();
+        await env.DB.batch([
+          env.DB.prepare('DELETE FROM evaluations WHERE batch_id = ? AND student_id = ?').bind(batchId, studentId),
+          ...bumpScopeStatements([driveScope(batch.drive_id), SCOPE_TPO]),
+        ]);
         return jsonResponse({ success: true, action: 'NONE' });
       }
 
       const evalId = `eval_${batchId}_${studentId}`;
-      await env.DB.prepare(
-        `INSERT OR REPLACE INTO evaluations (id, batch_id, round_id, student_id, action, notes, evaluated_at, evaluated_by)
-         VALUES (?, ?, ?, ?, ?, ?, datetime('now'), ?)`
-      ).bind(evalId, batchId, effectiveRoundId, studentId, action, notes || '', user?.username || 'HR').run();
+      await env.DB.batch([
+        env.DB.prepare(
+          `INSERT OR REPLACE INTO evaluations (id, batch_id, round_id, student_id, action, notes, evaluated_at, evaluated_by)
+           VALUES (?, ?, ?, ?, ?, ?, datetime('now'), ?)`
+        ).bind(evalId, batchId, effectiveRoundId, studentId, action, notes || '', user?.username || 'HR'),
+        ...bumpScopeStatements([driveScope(batch.drive_id), SCOPE_TPO]),
+      ]);
 
       return jsonResponse({ success: true, action });
     }
@@ -2000,16 +2207,33 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       if (!isFinal && round) {
         nextRound = await env.DB.prepare('SELECT * FROM rounds WHERE drive_id = ? AND round_number = ?').bind(batch.drive_id, round.round_number + 1).first<any>();
         if (nextRound) {
-          const { results: driveApps } = await env.DB.prepare('SELECT id, student_id FROM applications WHERE drive_id = ?').bind(batch.drive_id).all<any>();
-          appMap = new Map(driveApps.map((a: any) => [a.student_id, a.id]));
+          const { results: driveApps } = await env.DB
+            .prepare(
+              `SELECT a.id, a.student_id
+               FROM applications a
+               INNER JOIN batch_students bs ON bs.drive_id = a.drive_id AND bs.student_id = a.student_id
+               WHERE bs.batch_id = ?`
+            )
+            .bind(batchId)
+            .all<any>();
+          appMap = new Map((driveApps || []).map((a: any) => [a.student_id, a.id]));
         }
       }
 
+      // Parameterized chunked student lookup (eliminates string interpolation & respects D1 100-param limit)
       let studentMap = new Map<string, any>();
       if (isFinal && batchStudents.length > 0) {
-        const studentIdsList = batchStudents.map((b: any) => `'${b.student_id}'`).join(',');
-        const { results: studentsList } = await env.DB.prepare(`SELECT id, roll_number, full_name, branch FROM students WHERE id IN (${studentIdsList})`).all<any>();
-        studentMap = new Map(studentsList.map((s: any) => [s.id, s]));
+        const studentIds = batchStudents.map((b: any) => b.student_id);
+        for (const idChunk of chunkArray(studentIds)) {
+          const placeholders = idChunk.map(() => '?').join(',');
+          const { results: studentsList } = await env.DB
+            .prepare(`SELECT id, roll_number, full_name, branch FROM students WHERE id IN (${placeholders})`)
+            .bind(...idChunk)
+            .all<any>();
+          for (const s of studentsList || []) {
+            studentMap.set(s.id, s);
+          }
+        }
       }
 
       const drive = await env.DB.prepare('SELECT * FROM drives WHERE id = ?').bind(batch.drive_id).first<any>();
@@ -2114,10 +2338,11 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         }
       }
 
-      // Freeze batch
+      // Freeze batch and bump scoped revisions atomically
       atomicBatchStatements.push(
         env.DB.prepare("UPDATE batches SET status = 'SUBMITTED', submitted_at = datetime('now'), submitted_by = ? WHERE id = ?")
-          .bind(user?.username || 'HR', batchId)
+          .bind(user?.username || 'HR', batchId),
+        ...bumpScopeStatements([driveScope(batch.drive_id), SCOPE_TPO, isFinal ? SCOPE_PUBLIC : null])
       );
 
       // Execute entire submission atomically

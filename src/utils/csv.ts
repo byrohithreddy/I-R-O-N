@@ -4,14 +4,20 @@
  */
 
 export function parseCsvRows(text: string): string[][] {
+  const cleanedText = text.replace(/^\uFEFF/, '');
+  const firstLine = cleanedText.split(/\r?\n/).find((l) => l.trim().length > 0) || '';
+  const tabCount = (firstLine.match(/\t/g) || []).length;
+  const commaCount = (firstLine.match(/,/g) || []).length;
+  const delimiter = tabCount > 0 && tabCount >= commaCount ? '\t' : ',';
+
   const rows: string[][] = [];
   let currentRow: string[] = [];
   let currentField = '';
   let inQuotes = false;
 
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i];
-    const nextChar = text[i + 1];
+  for (let i = 0; i < cleanedText.length; i++) {
+    const char = cleanedText[i];
+    const nextChar = cleanedText[i + 1];
 
     if (inQuotes) {
       if (char === '"' && nextChar === '"') {
@@ -25,7 +31,7 @@ export function parseCsvRows(text: string): string[][] {
     } else {
       if (char === '"') {
         inQuotes = true;
-      } else if (char === ',') {
+      } else if (char === delimiter) {
         currentRow.push(currentField.trim());
         currentField = '';
       } else if (char === '\r') {

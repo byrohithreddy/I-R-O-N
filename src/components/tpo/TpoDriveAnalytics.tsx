@@ -28,18 +28,18 @@ interface TpoDriveAnalyticsProps {
 }
 
 const BRANCH_COLORS: Record<string, string> = {
-  CSE: '#2563eb', // Blue
-  'CSE-DS': '#0891b2', // Cyan
-  'CSE AIML': '#7c3aed', // Violet
-  'CSE-CS': '#4f46e5', // Indigo
-  CSIT: '#0284c7', // Sky
-  ECE: '#d97706', // Amber
-  EEE: '#ea580c', // Orange
-  MECH: '#dc2626', // Red
-  CIVIL: '#059669', // Emerald
-  AERO: '#0d9488', // Teal
-  MBA: '#db2777', // Pink
-  Other: '#71717a', // Zinc
+  CSE: '#395144', // Blue
+  'CSE-DS': '#4E6C50', // Cyan
+  'CSE AIML': '#6E7F6B', // Violet
+  'CSE-CS': '#5C7363', // Indigo
+  CSIT: '#4E6C50', // Sky
+  ECE: '#AA8B56', // Amber
+  EEE: '#8F6F37', // Orange
+  MECH: '#A65D57', // Red
+  CIVIL: '#486B56', // Emerald
+  AERO: '#607D73', // Teal
+  MBA: '#917B5C', // Pink
+  Other: '#8C968D', // Zinc
 };
 
 export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
@@ -444,10 +444,10 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
   );
   const healthPieData = useMemo(() => {
     return [
-      { label: 'Placed Offers', value: finalPlacedCount, color: '#10b981' }, // Emerald
-      { label: 'Active In-Flight', value: inFlightCount, color: '#0284c7' }, // Sky
-      { label: 'On HOLD', value: holdCountTotal, color: '#f59e0b' }, // Amber
-      { label: 'Eliminated / Ineligible', value: eliminatedCount, color: '#71717a' }, // Zinc
+      { label: 'Placed Offers', value: finalPlacedCount, color: '#395144' }, // Emerald
+      { label: 'Active In-Flight', value: inFlightCount, color: '#4E6C50' }, // Sky
+      { label: 'On HOLD', value: holdCountTotal, color: '#AA8B56' }, // Amber
+      { label: 'Eliminated / Ineligible', value: eliminatedCount, color: '#8C968D' }, // Zinc
     ].filter((item) => item.value > 0);
   }, [finalPlacedCount, inFlightCount, holdCountTotal, eliminatedCount]);
 
@@ -457,7 +457,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
 
   if (!drive) {
     return (
-      <div className="p-8 text-center text-xs text-zinc-500">
+      <div className="p-8 text-center text-xs text-[#525E54]">
         No drive selected for analytics.
       </div>
     );
@@ -477,7 +477,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
           cy="100"
           r="70"
           fill="none"
-          stroke="#e4e4e7"
+          stroke="#DDE3DA"
           strokeWidth="28"
         />
       );
@@ -554,29 +554,29 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
   return (
     <div className="space-y-6">
       {/* Top Executive Header Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-zinc-200 pb-4">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#DDE3DA] pb-4">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onBack}
-            className="p-1.5 text-zinc-600 hover:text-zinc-950 rounded hover:bg-zinc-100 transition-colors"
+            className="p-1.5 text-[#525E54] hover:text-[#395144] rounded hover:bg-[#EEF1EC] transition-colors"
             title="Back to Drives"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold tracking-tight text-zinc-950">
+              <h1 className="text-xl font-bold tracking-tight text-[#395144]">
                 {drive.companyName}
               </h1>
-              <span className="text-xs font-mono px-2 py-0.5 rounded bg-zinc-100 text-zinc-700 font-semibold border border-zinc-200">
+              <span className="text-xs font-mono px-2 py-0.5 rounded bg-[#EEF1EC] text-[#3E4A40] font-semibold border border-[#DDE3DA]">
                 {drive.jobRole}
               </span>
               <span className="text-xs font-mono text-emerald-700 font-semibold">
                 {drive.package}
               </span>
             </div>
-            <p className="text-xs text-zinc-500 mt-0.5">
+            <p className="text-xs text-[#525E54] mt-0.5">
               Executive Drive Analytics & Funnel Intelligence Dashboard.
             </p>
           </div>
@@ -585,11 +585,11 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
         {/* Action Controls & Drive Switcher */}
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-1.5 text-xs">
-            <span className="text-zinc-500 font-medium">Switch Drive:</span>
+            <span className="text-[#525E54] font-medium">Switch Drive:</span>
             <select
               value={selectedDriveId}
               onChange={(e) => setSelectedDriveId(e.target.value)}
-              className="px-3 py-1.5 text-xs font-semibold border border-zinc-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-zinc-900 shadow-2xs"
+              className="px-3 py-1.5 text-xs font-semibold border border-[#CBD4C7] rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#4E6C50] shadow-2xs"
             >
               {drives.map((d) => (
                 <option key={d.id} value={d.id}>
@@ -606,10 +606,10 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
               setShowAllDataModal(true);
               setDataCurrentPage(1);
             }}
-            className="px-3 py-1.5 text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-white rounded-lg flex items-center gap-1.5 shadow-xs transition-colors"
+            className="px-3 py-1.5 text-xs font-semibold bg-[#395144] hover:bg-[#4E6C50] text-white rounded-lg flex items-center gap-1.5 shadow-xs transition-colors"
             title="View and search complete dataset ledger"
           >
-            <Database className="w-3.5 h-3.5 text-zinc-300" />
+            <Database className="w-3.5 h-3.5 text-[#C5CFC1]" />
             <span>See All Data ({applications.length})</span>
           </button>
 
@@ -618,10 +618,10 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
             type="button"
             onClick={handleExportSelected}
             disabled={placements.length === 0}
-            className="px-3 py-1.5 text-xs font-medium bg-white hover:bg-zinc-50 disabled:bg-zinc-50 disabled:text-zinc-400 text-zinc-800 border border-zinc-300 rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors"
+            className="px-3 py-1.5 text-xs font-medium bg-white hover:bg-[#F6F7F4] disabled:bg-[#F6F7F4] disabled:text-[#6B776D] text-[#1F2B24] border border-[#CBD4C7] rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors"
             title="Download final selected / placed candidates list in Excel (.xlsx)"
           >
-            <Download className="w-3.5 h-3.5 text-zinc-600" />
+            <Download className="w-3.5 h-3.5 text-[#525E54]" />
             <span>Export Selected ({placements.length})</span>
           </button>
         </div>
@@ -629,7 +629,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
 
       {/* Export Toast / Notification */}
       {exportFeedback && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg text-xs flex items-center gap-2">
+        <div className="p-3 bg-emerald-50 border border-emerald-200 text-[#395144] rounded-lg text-xs flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
           <span className="font-medium">{exportFeedback}</span>
         </div>
@@ -637,28 +637,28 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
 
       {/* KPI Metric Strip (6 Cards) */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        <div className="p-3.5 bg-white border border-zinc-200 rounded-lg shadow-2xs">
-          <span className="text-zinc-500 text-xs block">Registered Applicants</span>
-          <span className="text-2xl font-bold font-mono text-zinc-950 tabular-nums">
+        <div className="p-3.5 bg-white border border-[#DDE3DA] rounded-lg shadow-2xs">
+          <span className="text-[#525E54] text-xs block">Registered Applicants</span>
+          <span className="text-2xl font-bold font-mono text-[#395144] tabular-nums">
             {applications.length}
           </span>
-          <span className="text-[11px] text-zinc-500 block mt-0.5 font-mono">
+          <span className="text-[11px] text-[#525E54] block mt-0.5 font-mono">
             {eligibleCount} verified eligible
           </span>
         </div>
 
-        <div className="p-3.5 bg-white border border-zinc-200 rounded-lg shadow-2xs">
-          <span className="text-zinc-500 text-xs block">Conversion Rate</span>
-          <span className="text-2xl font-bold font-mono text-zinc-950 tabular-nums">
+        <div className="p-3.5 bg-white border border-[#DDE3DA] rounded-lg shadow-2xs">
+          <span className="text-[#525E54] text-xs block">Conversion Rate</span>
+          <span className="text-2xl font-bold font-mono text-[#395144] tabular-nums">
             {placementRate}%
           </span>
-          <span className="text-[11px] text-zinc-500 block mt-0.5">
+          <span className="text-[11px] text-[#525E54] block mt-0.5">
             Total applicants placed
           </span>
         </div>
 
-        <div className="p-3.5 bg-white border border-zinc-200 rounded-lg shadow-2xs">
-          <span className="text-zinc-500 text-xs block">Final Placed Offers</span>
+        <div className="p-3.5 bg-white border border-[#DDE3DA] rounded-lg shadow-2xs">
+          <span className="text-[#525E54] text-xs block">Final Placed Offers</span>
           <span className="text-2xl font-bold font-mono text-emerald-700 tabular-nums">
             {finalPlacedCount}
           </span>
@@ -667,32 +667,32 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
           </span>
         </div>
 
-        <div className="p-3.5 bg-white border border-zinc-200 rounded-lg shadow-2xs">
-          <span className="text-zinc-500 text-xs block">Rounds Executed</span>
-          <span className="text-2xl font-bold font-mono text-zinc-950 tabular-nums">
+        <div className="p-3.5 bg-white border border-[#DDE3DA] rounded-lg shadow-2xs">
+          <span className="text-[#525E54] text-xs block">Rounds Executed</span>
+          <span className="text-2xl font-bold font-mono text-[#395144] tabular-nums">
             {rounds.length}
           </span>
-          <span className="text-[11px] text-zinc-500 block mt-0.5">
+          <span className="text-[11px] text-[#525E54] block mt-0.5">
             {rounds.filter((r) => r.status === 'COMPLETED').length} finalized
           </span>
         </div>
 
-        <div className="p-3.5 bg-white border border-zinc-200 rounded-lg shadow-2xs">
-          <span className="text-zinc-500 text-xs block">Placed Avg CGPA</span>
-          <span className="text-2xl font-bold font-mono text-zinc-950 tabular-nums">
+        <div className="p-3.5 bg-white border border-[#DDE3DA] rounded-lg shadow-2xs">
+          <span className="text-[#525E54] text-xs block">Placed Avg CGPA</span>
+          <span className="text-2xl font-bold font-mono text-[#395144] tabular-nums">
             {avgPlacedCgpa}
           </span>
-          <span className="text-[11px] text-zinc-500 block mt-0.5">
+          <span className="text-[11px] text-[#525E54] block mt-0.5">
             Academic caliber
           </span>
         </div>
 
-        <div className="p-3.5 bg-white border border-zinc-200 rounded-lg shadow-2xs">
-          <span className="text-zinc-500 text-xs block">Top Branch</span>
-          <span className="text-2xl font-bold font-mono text-zinc-950 truncate block">
+        <div className="p-3.5 bg-white border border-[#DDE3DA] rounded-lg shadow-2xs">
+          <span className="text-[#525E54] text-xs block">Top Branch</span>
+          <span className="text-2xl font-bold font-mono text-[#395144] truncate block">
             {topBranch}
           </span>
-          <span className="text-[11px] text-zinc-500 block mt-0.5">
+          <span className="text-[11px] text-[#525E54] block mt-0.5">
             {topBranchCount} offers achieved
           </span>
         </div>
@@ -701,27 +701,27 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
       {/* Visualizations Section: Interactive Pie/Donut Charts & CGPA Histogram */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Chart 1: Interactive Donut Chart - Department Distribution */}
-        <div className="lg:col-span-6 p-5 border border-zinc-200 bg-white rounded-lg space-y-4 shadow-2xs">
+        <div className="lg:col-span-6 p-5 border border-[#DDE3DA] bg-white rounded-lg space-y-4 shadow-2xs">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <div className="flex items-center gap-1.5 text-zinc-950 font-bold text-sm">
-                <PieChartIcon className="w-4 h-4 text-zinc-700" />
+              <div className="flex items-center gap-1.5 text-[#395144] font-bold text-sm">
+                <PieChartIcon className="w-4 h-4 text-[#3E4A40]" />
                 <span>Department Distribution</span>
               </div>
-              <p className="text-xs text-zinc-500 mt-0.5">
+              <p className="text-xs text-[#525E54] mt-0.5">
                 Proportional breakdown of engineering branches.
               </p>
             </div>
 
             {/* Segmented Switcher: Applied vs Placed */}
-            <div className="inline-flex p-0.5 bg-zinc-100 rounded-lg text-xs">
+            <div className="inline-flex p-0.5 bg-[#EEF1EC] rounded-lg text-xs">
               <button
                 type="button"
                 onClick={() => setBranchChartMetric('applied')}
                 className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
                   branchChartMetric === 'applied'
-                    ? 'bg-white text-zinc-900 shadow-2xs font-semibold'
-                    : 'text-zinc-500 hover:text-zinc-900'
+                    ? 'bg-white text-[#1F2B24] shadow-2xs font-semibold'
+                    : 'text-[#525E54] hover:text-[#1F2B24]'
                 }`}
               >
                 Applicants
@@ -731,8 +731,8 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                 onClick={() => setBranchChartMetric('placed')}
                 className={`px-2.5 py-1 rounded-md font-medium transition-colors ${
                   branchChartMetric === 'placed'
-                    ? 'bg-white text-zinc-900 shadow-2xs font-semibold'
-                    : 'text-zinc-500 hover:text-zinc-900'
+                    ? 'bg-white text-[#1F2B24] shadow-2xs font-semibold'
+                    : 'text-[#525E54] hover:text-[#1F2B24]'
                 }`}
               >
                 Placed
@@ -756,13 +756,13 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
                 {hoveredBranchSlice !== null && branchPieData[hoveredBranchSlice] ? (
                   <>
-                    <span className="text-[11px] font-semibold text-zinc-500 truncate max-w-[90px]">
+                    <span className="text-[11px] font-semibold text-[#525E54] truncate max-w-[90px]">
                       {branchPieData[hoveredBranchSlice].label}
                     </span>
-                    <span className="text-lg font-bold font-mono text-zinc-900 leading-tight">
+                    <span className="text-lg font-bold font-mono text-[#1F2B24] leading-tight">
                       {branchPieData[hoveredBranchSlice].value}
                     </span>
-                    <span className="text-[10px] font-mono text-zinc-500">
+                    <span className="text-[10px] font-mono text-[#525E54]">
                       {(
                         (branchPieData[hoveredBranchSlice].value / Math.max(1, branchPieTotal)) *
                         100
@@ -772,10 +772,10 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                   </>
                 ) : (
                   <>
-                    <span className="text-2xl font-bold font-mono text-zinc-900 leading-tight">
+                    <span className="text-2xl font-bold font-mono text-[#1F2B24] leading-tight">
                       {branchPieTotal}
                     </span>
-                    <span className="text-[10px] text-zinc-500 uppercase tracking-wider font-semibold">
+                    <span className="text-[10px] text-[#525E54] uppercase tracking-wider font-semibold">
                       Total {branchChartMetric === 'applied' ? 'Applied' : 'Offers'}
                     </span>
                   </>
@@ -786,7 +786,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
             {/* Interactive Legend List */}
             <div className="flex-1 w-full max-h-48 overflow-y-auto pr-1 space-y-1.5 text-xs">
               {branchPieData.length === 0 ? (
-                <div className="text-xs text-zinc-400 py-6 text-center">
+                <div className="text-xs text-[#6B776D] py-6 text-center">
                   No records to display for this metric.
                 </div>
               ) : (
@@ -799,7 +799,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                       onMouseEnter={() => setHoveredBranchSlice(idx)}
                       onMouseLeave={() => setHoveredBranchSlice(null)}
                       className={`flex items-center justify-between py-1 px-2 rounded cursor-pointer transition-colors ${
-                        isHovered ? 'bg-zinc-100 font-semibold' : 'hover:bg-zinc-50'
+                        isHovered ? 'bg-[#EEF1EC] font-semibold' : 'hover:bg-[#F6F7F4]'
                       }`}
                     >
                       <div className="flex items-center gap-2 truncate">
@@ -807,11 +807,11 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                           className="w-2.5 h-2.5 rounded-full shrink-0"
                           style={{ backgroundColor: slice.color }}
                         />
-                        <span className="text-zinc-800 truncate">{slice.label}</span>
+                        <span className="text-[#1F2B24] truncate">{slice.label}</span>
                       </div>
-                      <div className="flex items-center gap-2 font-mono text-zinc-600 shrink-0">
+                      <div className="flex items-center gap-2 font-mono text-[#525E54] shrink-0">
                         <span>{slice.value}</span>
-                        <span className="text-zinc-400 text-[11px] w-11 text-right">{pct}%</span>
+                        <span className="text-[#6B776D] text-[11px] w-11 text-right">{pct}%</span>
                       </div>
                     </div>
                   );
@@ -822,13 +822,13 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
         </div>
 
         {/* Chart 2: Interactive Donut Chart - Funnel Health & Attrition */}
-        <div className="lg:col-span-6 p-5 border border-zinc-200 bg-white rounded-lg space-y-4 shadow-2xs">
+        <div className="lg:col-span-6 p-5 border border-[#DDE3DA] bg-white rounded-lg space-y-4 shadow-2xs">
           <div>
-            <div className="flex items-center gap-1.5 text-zinc-950 font-bold text-sm">
-              <Layers className="w-4 h-4 text-zinc-700" />
+            <div className="flex items-center gap-1.5 text-[#395144] font-bold text-sm">
+              <Layers className="w-4 h-4 text-[#3E4A40]" />
               <span>Pipeline Status & Throughput</span>
             </div>
-            <p className="text-xs text-zinc-500 mt-0.5">
+            <p className="text-xs text-[#525E54] mt-0.5">
               Live status categorization of all registered applicants.
             </p>
           </div>
@@ -849,13 +849,13 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
               <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
                 {hoveredStatusSlice !== null && healthPieData[hoveredStatusSlice] ? (
                   <>
-                    <span className="text-[11px] font-semibold text-zinc-500 truncate max-w-[90px]">
+                    <span className="text-[11px] font-semibold text-[#525E54] truncate max-w-[90px]">
                       {healthPieData[hoveredStatusSlice].label}
                     </span>
-                    <span className="text-lg font-bold font-mono text-zinc-900 leading-tight">
+                    <span className="text-lg font-bold font-mono text-[#1F2B24] leading-tight">
                       {healthPieData[hoveredStatusSlice].value}
                     </span>
-                    <span className="text-[10px] font-mono text-zinc-500">
+                    <span className="text-[10px] font-mono text-[#525E54]">
                       {(
                         (healthPieData[hoveredStatusSlice].value / Math.max(1, healthPieTotal)) *
                         100
@@ -865,10 +865,10 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                   </>
                 ) : (
                   <>
-                    <span className="text-2xl font-bold font-mono text-zinc-900 leading-tight">
+                    <span className="text-2xl font-bold font-mono text-[#1F2B24] leading-tight">
                       {healthPieTotal}
                     </span>
-                    <span className="text-[10px] text-zinc-500 uppercase tracking-wider font-semibold">
+                    <span className="text-[10px] text-[#525E54] uppercase tracking-wider font-semibold">
                       Total Pipeline
                     </span>
                   </>
@@ -887,7 +887,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                     onMouseEnter={() => setHoveredStatusSlice(idx)}
                     onMouseLeave={() => setHoveredStatusSlice(null)}
                     className={`flex items-center justify-between py-1.5 px-2 rounded cursor-pointer transition-colors ${
-                      isHovered ? 'bg-zinc-100 font-semibold' : 'hover:bg-zinc-50'
+                      isHovered ? 'bg-[#EEF1EC] font-semibold' : 'hover:bg-[#F6F7F4]'
                     }`}
                   >
                     <div className="flex items-center gap-2">
@@ -895,11 +895,11 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                         className="w-2.5 h-2.5 rounded-full shrink-0"
                         style={{ backgroundColor: slice.color }}
                       />
-                      <span className="text-zinc-800">{slice.label}</span>
+                      <span className="text-[#1F2B24]">{slice.label}</span>
                     </div>
-                    <div className="flex items-center gap-2 font-mono text-zinc-600">
+                    <div className="flex items-center gap-2 font-mono text-[#525E54]">
                       <span className="font-semibold">{slice.value}</span>
-                      <span className="text-zinc-400 text-[11px] w-12 text-right">{pct}%</span>
+                      <span className="text-[#6B776D] text-[11px] w-12 text-right">{pct}%</span>
                     </div>
                   </div>
                 );
@@ -910,14 +910,14 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
       </div>
 
       {/* Recruitment Funnel Progression with Stage-by-Stage CSV Download Buttons */}
-      <div className="p-5 border border-zinc-200 bg-white rounded-lg space-y-4 shadow-2xs">
+      <div className="p-5 border border-[#DDE3DA] bg-white rounded-lg space-y-4 shadow-2xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <div className="flex items-center gap-1.5 text-zinc-950 font-bold text-sm">
-              <TrendingUp className="w-4 h-4 text-zinc-700" />
+            <div className="flex items-center gap-1.5 text-[#395144] font-bold text-sm">
+              <TrendingUp className="w-4 h-4 text-[#3E4A40]" />
               <span>Recruitment Funnel Progression & Candidate Exports</span>
             </div>
-            <p className="text-xs text-zinc-500 mt-0.5">
+            <p className="text-xs text-[#525E54] mt-0.5">
               Stage-wise candidate attrition with direct CSV candidate roster downloads.
             </p>
           </div>
@@ -928,7 +928,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
               setShowAllDataModal(true);
               setDataCurrentPage(1);
             }}
-            className="self-start sm:self-auto text-xs text-zinc-700 hover:text-zinc-950 font-medium underline underline-offset-2 flex items-center gap-1"
+            className="self-start sm:self-auto text-xs text-[#3E4A40] hover:text-[#395144] font-medium underline underline-offset-2 flex items-center gap-1"
           >
             <span>Open Data Explorer</span>
             <ChevronRight className="w-3.5 h-3.5" />
@@ -939,13 +939,13 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
           {/* Stage 0: Total Applications */}
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 text-xs">
             <div className="w-40 shrink-0">
-              <div className="font-semibold text-zinc-900 truncate">Total Applications</div>
-              <div className="text-[10px] text-zinc-400">All Registered Students</div>
+              <div className="font-semibold text-[#1F2B24] truncate">Total Applications</div>
+              <div className="text-[10px] text-[#6B776D]">All Registered Students</div>
             </div>
 
-            <div className="flex-1 bg-zinc-100 rounded-md h-8 overflow-hidden relative border border-zinc-200/50">
+            <div className="flex-1 bg-[#EEF1EC] rounded-md h-8 overflow-hidden relative border border-[#DDE3DA]">
               <div
-                className="bg-zinc-800 h-full rounded transition-all duration-300"
+                className="bg-[#4E6C50] h-full rounded transition-all duration-300"
                 style={{ width: '100%' }}
               />
               <div className="absolute inset-y-0 left-3 flex items-center gap-2 text-white font-mono text-xs tabular-nums font-semibold">
@@ -957,15 +957,15 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
               type="button"
               onClick={handleDownloadTotalApplicationsCsv}
               disabled={applications.length === 0}
-              className="shrink-0 px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:text-zinc-950 disabled:text-zinc-400 bg-white hover:bg-zinc-50 disabled:bg-zinc-100 border border-zinc-300 disabled:border-zinc-200 rounded-md flex items-center gap-1.5 transition-colors shadow-2xs"
+              className="shrink-0 px-3 py-1.5 text-xs font-semibold text-[#1F2B24] hover:text-[#395144] disabled:text-[#6B776D] bg-white hover:bg-[#F6F7F4] disabled:bg-[#EEF1EC] border border-[#CBD4C7] disabled:border-[#DDE3DA] rounded-md flex items-center gap-1.5 transition-colors shadow-2xs"
               title="Download total registered applications as CSV (5 fields)"
             >
-              <Download className="w-3.5 h-3.5 text-zinc-600" />
+              <Download className="w-3.5 h-3.5 text-[#525E54]" />
               <span>Download CSV ({applications.length})</span>
             </button>
           </div>
 
-          <div className="flex justify-center -my-1 text-zinc-300">
+          <div className="flex justify-center -my-1 text-[#C5CFC1]">
             <ArrowDown className="w-4 h-4" />
           </div>
 
@@ -981,15 +981,15 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
               <React.Fragment key={rnd.id}>
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 text-xs">
                   <div className="w-40 shrink-0">
-                    <div className="font-semibold text-zinc-900 truncate">{rnd.roundName}</div>
-                    <div className="text-[10px] text-zinc-500">
+                    <div className="font-semibold text-[#1F2B24] truncate">{rnd.roundName}</div>
+                    <div className="text-[10px] text-[#525E54]">
                       {rnd.roundType} · {rnd.status}
                     </div>
                   </div>
 
-                  <div className="flex-1 bg-zinc-100 rounded-md h-8 overflow-hidden relative border border-zinc-200/50">
+                  <div className="flex-1 bg-[#EEF1EC] rounded-md h-8 overflow-hidden relative border border-[#DDE3DA]">
                     <div
-                      className="bg-zinc-700 h-full rounded transition-all duration-300"
+                      className="bg-[#5D7A5E] h-full rounded transition-all duration-300"
                       style={{ width: `${widthPct}%` }}
                     />
                     <div className="absolute inset-y-0 left-3 flex items-center gap-2 text-white font-mono text-xs tabular-nums font-semibold">
@@ -998,7 +998,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                         {((roundCandidates.length / maxBase) * 100).toFixed(0)}%)
                       </span>
                       {holdCount > 0 && (
-                        <span className="text-[10px] text-amber-300 font-normal">
+                        <span className="text-[10px] text-[#F0EBCE] font-normal">
                           ({holdCount} on HOLD)
                         </span>
                       )}
@@ -1009,7 +1009,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                     type="button"
                     onClick={() => handleDownloadRoundSelectedCsv(rnd, idx)}
                     disabled={selectedStudents.length === 0}
-                    className="shrink-0 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950 disabled:text-zinc-400 bg-white hover:bg-emerald-50/50 disabled:bg-zinc-100 border border-emerald-300 disabled:border-zinc-200 rounded-md flex items-center gap-1.5 transition-colors shadow-2xs"
+                    className="shrink-0 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950 disabled:text-[#6B776D] bg-white hover:bg-emerald-50/50 disabled:bg-[#EEF1EC] border border-emerald-300 disabled:border-[#DDE3DA] rounded-md flex items-center gap-1.5 transition-colors shadow-2xs"
                     title={`Download candidates selected / on HOLD in ${rnd.roundName} as CSV (5 fields)`}
                   >
                     <Download className="w-3.5 h-3.5 text-emerald-600" />
@@ -1018,7 +1018,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                 </div>
 
                 {idx < rounds.length - 1 && (
-                  <div className="flex justify-center -my-1 text-zinc-300">
+                  <div className="flex justify-center -my-1 text-[#C5CFC1]">
                     <ArrowDown className="w-4 h-4" />
                   </div>
                 )}
@@ -1026,7 +1026,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
             );
           })}
 
-          <div className="flex justify-center -my-1 text-zinc-300">
+          <div className="flex justify-center -my-1 text-[#C5CFC1]">
             <ArrowDown className="w-4 h-4" />
           </div>
 
@@ -1037,7 +1037,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
               <div className="text-[10px] text-emerald-700 font-medium">Hired & Confirmed</div>
             </div>
 
-            <div className="flex-1 bg-zinc-100 rounded-md h-8 overflow-hidden relative border border-emerald-200/50">
+            <div className="flex-1 bg-[#EEF1EC] rounded-md h-8 overflow-hidden relative border border-emerald-200/50">
               <div
                 className="bg-emerald-600 h-full rounded transition-all duration-300"
                 style={{
@@ -1058,7 +1058,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
               type="button"
               onClick={handleDownloadFinalPlacedCsv}
               disabled={finalPlacedCount === 0}
-              className="shrink-0 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950 disabled:text-zinc-400 bg-white hover:bg-emerald-50/50 disabled:bg-zinc-100 border border-emerald-300 disabled:border-zinc-200 rounded-md flex items-center gap-1.5 transition-colors shadow-2xs"
+              className="shrink-0 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:text-emerald-950 disabled:text-[#6B776D] bg-white hover:bg-emerald-50/50 disabled:bg-[#EEF1EC] border border-emerald-300 disabled:border-[#DDE3DA] rounded-md flex items-center gap-1.5 transition-colors shadow-2xs"
               title="Download final placed candidates as CSV (5 fields)"
             >
               <Download className="w-3.5 h-3.5 text-emerald-600" />
@@ -1071,13 +1071,13 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
       {/* Bottom Grid: CGPA Spread & Department Performance Table */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* CGPA Distribution Bar Chart */}
-        <div className="lg:col-span-5 p-5 border border-zinc-200 bg-white rounded-lg space-y-4 shadow-2xs">
+        <div className="lg:col-span-5 p-5 border border-[#DDE3DA] bg-white rounded-lg space-y-4 shadow-2xs">
           <div>
-            <div className="flex items-center gap-1.5 text-zinc-950 font-bold text-sm">
-              <GraduationCap className="w-4 h-4 text-zinc-700" />
+            <div className="flex items-center gap-1.5 text-[#395144] font-bold text-sm">
+              <GraduationCap className="w-4 h-4 text-[#3E4A40]" />
               <span>Academic Performance (CGPA Distribution)</span>
             </div>
-            <p className="text-xs text-zinc-500 mt-0.5">
+            <p className="text-xs text-[#525E54] mt-0.5">
               Candidate qualification spread across GPA brackets.
             </p>
           </div>
@@ -1091,15 +1091,15 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
 
               return (
                 <div key={bucket.label} className="text-xs space-y-1">
-                  <div className="flex items-center justify-between text-zinc-700">
-                    <span className="font-semibold text-zinc-900">{bucket.label} CGPA</span>
-                    <span className="font-mono text-zinc-500 text-[11px]">
+                  <div className="flex items-center justify-between text-[#3E4A40]">
+                    <span className="font-semibold text-[#1F2B24]">{bucket.label} CGPA</span>
+                    <span className="font-mono text-[#525E54] text-[11px]">
                       {bucket.applied} applied · <strong className="text-emerald-700 font-bold">{bucket.placed} placed</strong> ({placedRate}%)
                     </span>
                   </div>
-                  <div className="w-full bg-zinc-100 h-3 rounded-full overflow-hidden flex">
+                  <div className="w-full bg-[#EEF1EC] h-3 rounded-full overflow-hidden flex">
                     <div
-                      className="bg-zinc-800 h-full rounded-l-full"
+                      className="bg-[#4E6C50] h-full rounded-l-full"
                       style={{ width: `${appliedWidth}%` }}
                     />
                   </div>
@@ -1110,22 +1110,22 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
         </div>
 
         {/* Department Conversion Table */}
-        <div className="lg:col-span-7 p-5 border border-zinc-200 bg-white rounded-lg space-y-4 shadow-2xs">
+        <div className="lg:col-span-7 p-5 border border-[#DDE3DA] bg-white rounded-lg space-y-4 shadow-2xs">
           <div className="flex items-center justify-between">
             <div>
-              <div className="flex items-center gap-1.5 text-zinc-950 font-bold text-sm">
-                <BarChart3 className="w-4 h-4 text-zinc-700" />
+              <div className="flex items-center gap-1.5 text-[#395144] font-bold text-sm">
+                <BarChart3 className="w-4 h-4 text-[#3E4A40]" />
                 <span>Department Performance Matrix</span>
               </div>
-              <p className="text-xs text-zinc-500 mt-0.5">
+              <p className="text-xs text-[#525E54] mt-0.5">
                 Stage-wise qualification and final conversion by branch.
               </p>
             </div>
           </div>
 
-          <div className="border border-zinc-200 rounded-lg overflow-x-auto">
+          <div className="border border-[#DDE3DA] rounded-lg overflow-x-auto">
             <table className="w-full text-left text-xs min-w-[480px]">
-              <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-600 font-semibold uppercase tracking-wider text-[11px]">
+              <thead className="bg-[#F6F7F4] border-b border-[#DDE3DA] text-[#525E54] font-semibold uppercase tracking-wider text-[11px]">
                 <tr>
                   <th className="py-2.5 px-3">Branch</th>
                   <th className="py-2.5 px-3">Applied</th>
@@ -1134,10 +1134,10 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                   <th className="py-2.5 px-3">Conversion</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-200">
+              <tbody className="divide-y divide-[#DDE3DA]">
                 {Object.keys(branchCounts).length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-4 text-center text-zinc-400">
+                    <td colSpan={5} className="py-4 text-center text-[#6B776D]">
                       No departmental data recorded yet.
                     </td>
                   </tr>
@@ -1146,21 +1146,21 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                     const rate =
                       stats.applied > 0 ? ((stats.placed / stats.applied) * 100).toFixed(1) : '0';
                     return (
-                      <tr key={branch} className="hover:bg-zinc-50/50">
-                        <td className="py-2 px-3 font-semibold text-zinc-900 flex items-center gap-1.5">
+                      <tr key={branch} className="hover:bg-[#F6F7F4]">
+                        <td className="py-2 px-3 font-semibold text-[#1F2B24] flex items-center gap-1.5">
                           <span
                             className="w-2 h-2 rounded-full shrink-0"
                             style={{ backgroundColor: BRANCH_COLORS[branch] || BRANCH_COLORS.Other }}
                           />
                           <span>{branch}</span>
                         </td>
-                        <td className="py-2 px-3 font-mono text-zinc-700">{stats.applied}</td>
-                        <td className="py-2 px-3 font-mono text-zinc-600">{stats.eligible}</td>
+                        <td className="py-2 px-3 font-mono text-[#3E4A40]">{stats.applied}</td>
+                        <td className="py-2 px-3 font-mono text-[#525E54]">{stats.eligible}</td>
                         <td className="py-2 px-3 font-mono font-bold text-emerald-700">{stats.placed}</td>
-                        <td className="py-2 px-3 font-mono font-semibold text-zinc-900">
+                        <td className="py-2 px-3 font-mono font-semibold text-[#1F2B24]">
                           <div className="flex items-center gap-2">
                             <span>{rate}%</span>
-                            <div className="w-12 bg-zinc-100 h-1.5 rounded-full overflow-hidden">
+                            <div className="w-12 bg-[#EEF1EC] h-1.5 rounded-full overflow-hidden">
                               <div
                                 className="bg-emerald-600 h-full rounded-full"
                                 style={{ width: `${Math.min(100, Number(rate))}%` }}
@@ -1181,18 +1181,18 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
       {/* MASTER DATA EXPLORER MODAL */}
       {showAllDataModal && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 animate-fade-in">
-          <div className="bg-white border border-zinc-300 rounded-xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
+          <div className="bg-white border border-[#CBD4C7] rounded-xl shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
             {/* Modal Header */}
-            <div className="p-4 sm:p-5 border-b border-zinc-200 flex items-center justify-between gap-4 bg-zinc-50">
+            <div className="p-4 sm:p-5 border-b border-[#DDE3DA] flex items-center justify-between gap-4 bg-[#F6F7F4]">
               <div className="flex items-center gap-3">
-                <div className="p-2 bg-zinc-900 text-white rounded-lg">
+                <div className="p-2 bg-[#395144] text-white rounded-lg">
                   <Database className="w-5 h-5" />
                 </div>
                 <div>
-                  <h2 className="text-base font-bold text-zinc-950">
+                  <h2 className="text-base font-bold text-[#395144]">
                     Drive Master Dataset — {drive.companyName}
                   </h2>
-                  <p className="text-xs text-zinc-500 mt-0.5">
+                  <p className="text-xs text-[#525E54] mt-0.5">
                     Complete applicant roster with contact details, academic scores, and live status.
                   </p>
                 </div>
@@ -1202,7 +1202,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                 <button
                   type="button"
                   onClick={handleExportFilteredDataCsv}
-                  className="px-3 py-1.5 text-xs font-semibold bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors"
+                  className="px-3 py-1.5 text-xs font-semibold bg-[#395144] hover:bg-[#4E6C50] text-white rounded-lg flex items-center gap-1.5 shadow-2xs transition-colors"
                   title="Export filtered records in CSV (5 fields)"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -1212,7 +1212,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowAllDataModal(false)}
-                  className="p-1.5 text-zinc-500 hover:text-zinc-900 rounded-lg hover:bg-zinc-200 transition-colors"
+                  className="p-1.5 text-[#525E54] hover:text-[#1F2B24] rounded-lg hover:bg-[#E2E7DF] transition-colors"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -1220,11 +1220,11 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
             </div>
 
             {/* Filter Toolbar */}
-            <div className="p-3 sm:p-4 border-b border-zinc-200 bg-white flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="p-3 sm:p-4 border-b border-[#DDE3DA] bg-white flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[280px]">
                 {/* Search Input */}
                 <div className="relative flex-1 min-w-[180px]">
-                  <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <Search className="w-3.5 h-3.5 text-[#6B776D] absolute left-2.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={dataSearchQuery}
@@ -1233,13 +1233,13 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                       setDataCurrentPage(1);
                     }}
                     placeholder="Search name, roll, mobile, email..."
-                    className="w-full pl-8 pr-3 py-1.5 text-xs border border-zinc-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-zinc-900"
+                    className="w-full pl-8 pr-3 py-1.5 text-xs border border-[#CBD4C7] rounded-lg focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
                   />
                   {dataSearchQuery && (
                     <button
                       type="button"
                       onClick={() => setDataSearchQuery('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6B776D] hover:text-[#3E4A40]"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -1253,7 +1253,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                     setDataBranchFilter(e.target.value);
                     setDataCurrentPage(1);
                   }}
-                  className="px-2.5 py-1.5 text-xs border border-zinc-300 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-zinc-900"
+                  className="px-2.5 py-1.5 text-xs border border-[#CBD4C7] rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
                 >
                   <option value="ALL">All Branches</option>
                   {Object.keys(branchCounts).map((b) => (
@@ -1265,7 +1265,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
               </div>
 
               {/* Status Segmented Buttons */}
-              <div className="flex items-center gap-1 bg-zinc-100 p-0.5 rounded-lg text-xs overflow-x-auto max-w-full">
+              <div className="flex items-center gap-1 bg-[#EEF1EC] p-0.5 rounded-lg text-xs overflow-x-auto max-w-full">
                 {[
                   { id: 'ALL', label: `All (${allDataRecords.length})` },
                   { id: 'PLACED', label: `Placed (${finalPlacedCount})` },
@@ -1282,8 +1282,8 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                     }}
                     className={`px-2.5 py-1 rounded-md font-medium whitespace-nowrap transition-colors ${
                       dataStatusFilter === tab.id
-                        ? 'bg-white text-zinc-950 font-bold shadow-2xs'
-                        : 'text-zinc-600 hover:text-zinc-900'
+                        ? 'bg-white text-[#395144] font-bold shadow-2xs'
+                        : 'text-[#525E54] hover:text-[#1F2B24]'
                     }`}
                   >
                     {tab.label}
@@ -1295,7 +1295,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
             {/* Table Content */}
             <div className="flex-1 overflow-auto p-0">
               <table className="w-full text-left text-xs border-collapse">
-                <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-600 font-semibold sticky top-0 z-10 text-[11px] uppercase tracking-wider">
+                <thead className="bg-[#F6F7F4] border-b border-[#DDE3DA] text-[#525E54] font-semibold sticky top-0 z-10 text-[11px] uppercase tracking-wider">
                   <tr>
                     <th className="py-2.5 px-3">#</th>
                     <th className="py-2.5 px-3">Roll Number</th>
@@ -1307,52 +1307,52 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                     <th className="py-2.5 px-3">Funnel Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-200 font-mono">
+                <tbody className="divide-y divide-[#DDE3DA] font-mono">
                   {paginatedData.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="py-12 text-center text-zinc-400 font-sans">
+                      <td colSpan={8} className="py-12 text-center text-[#6B776D] font-sans">
                         No candidates match the specified filters.
                       </td>
                     </tr>
                   ) : (
                     paginatedData.map((rec) => (
-                      <tr key={rec.studentId} className="hover:bg-zinc-50/70 transition-colors">
-                        <td className="py-2.5 px-3 text-zinc-400 font-mono text-[11px]">
+                      <tr key={rec.studentId} className="hover:bg-[#F6F7F4] transition-colors">
+                        <td className="py-2.5 px-3 text-[#6B776D] font-mono text-[11px]">
                           {rec.serialNumber}
                         </td>
-                        <td className="py-2.5 px-3 font-semibold text-zinc-900 font-mono">
+                        <td className="py-2.5 px-3 font-semibold text-[#1F2B24] font-mono">
                           {rec.rollNumber}
                         </td>
-                        <td className="py-2.5 px-3 font-medium font-sans text-zinc-900">
+                        <td className="py-2.5 px-3 font-medium font-sans text-[#1F2B24]">
                           {rec.fullName}
                         </td>
                         <td className="py-2.5 px-3">
-                          <span className="font-sans font-semibold text-zinc-700">
+                          <span className="font-sans font-semibold text-[#3E4A40]">
                             {rec.branch}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 text-zinc-600">{rec.mobileNumber}</td>
-                        <td className="py-2.5 px-3 text-zinc-600 font-sans">{rec.emailAddress}</td>
-                        <td className="py-2.5 px-3 text-zinc-800 font-bold">{rec.cgpa.toFixed(2)}</td>
+                        <td className="py-2.5 px-3 text-[#525E54]">{rec.mobileNumber}</td>
+                        <td className="py-2.5 px-3 text-[#525E54] font-sans">{rec.emailAddress}</td>
+                        <td className="py-2.5 px-3 text-[#1F2B24] font-bold">{rec.cgpa.toFixed(2)}</td>
                         <td className="py-2.5 px-3 font-sans">
                           {rec.isPlaced ? (
                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 text-[11px] font-bold border border-emerald-200">
                               Placed Offer
                             </span>
                           ) : rec.isHold ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[11px] font-semibold border border-amber-200">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FBF6E6] text-[#6A4F22] text-[11px] font-semibold border border-[#DFD0A8]">
                               On HOLD
                             </span>
                           ) : rec.isActiveInFlight ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-sky-50 text-sky-800 text-[11px] font-semibold border border-sky-200">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#EDF2EB] text-[#395144] text-[11px] font-semibold border border-[#C6D4C2]">
                               In-Flight
                             </span>
                           ) : rec.eligibilityStatus === 'NOT_ELIGIBLE' ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-100 text-zinc-600 text-[11px] border border-zinc-200">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#EEF1EC] text-[#525E54] text-[11px] border border-[#DDE3DA]">
                               Ineligible
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-100 text-zinc-700 text-[11px]">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#EEF1EC] text-[#3E4A40] text-[11px]">
                               Eliminated
                             </span>
                           )}
@@ -1365,17 +1365,17 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
             </div>
 
             {/* Modal Footer & Pagination */}
-            <div className="p-3 sm:p-4 border-t border-zinc-200 bg-zinc-50 flex items-center justify-between text-xs text-zinc-600">
+            <div className="p-3 sm:p-4 border-t border-[#DDE3DA] bg-[#F6F7F4] flex items-center justify-between text-xs text-[#525E54]">
               <span className="font-mono">
                 Showing{' '}
-                <strong className="text-zinc-900 font-bold">
+                <strong className="text-[#1F2B24] font-bold">
                   {filteredDataRecords.length === 0
                     ? 0
                     : (dataCurrentPage - 1) * dataPageSize + 1}
                   –
                   {Math.min(dataCurrentPage * dataPageSize, filteredDataRecords.length)}
                 </strong>{' '}
-                of <strong className="text-zinc-900">{filteredDataRecords.length}</strong> records
+                of <strong className="text-[#1F2B24]">{filteredDataRecords.length}</strong> records
               </span>
 
               <div className="flex items-center gap-2">
@@ -1383,7 +1383,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                   type="button"
                   onClick={() => setDataCurrentPage((p) => Math.max(1, p - 1))}
                   disabled={dataCurrentPage <= 1}
-                  className="px-2.5 py-1 text-xs border border-zinc-300 rounded bg-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-zinc-50 flex items-center gap-1"
+                  className="px-2.5 py-1 text-xs border border-[#CBD4C7] rounded bg-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-[#F6F7F4] flex items-center gap-1"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                   <span>Prev</span>
@@ -1395,7 +1395,7 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
                   type="button"
                   onClick={() => setDataCurrentPage((p) => Math.min(totalDataPages, p + 1))}
                   disabled={dataCurrentPage >= totalDataPages}
-                  className="px-2.5 py-1 text-xs border border-zinc-300 rounded bg-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-zinc-50 flex items-center gap-1"
+                  className="px-2.5 py-1 text-xs border border-[#CBD4C7] rounded bg-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-[#F6F7F4] flex items-center gap-1"
                 >
                   <span>Next</span>
                   <ChevronRight className="w-3.5 h-3.5" />

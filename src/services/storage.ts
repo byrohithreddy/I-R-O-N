@@ -18,6 +18,7 @@ import JSZip from 'jszip';
 import { api } from './api';
 import { addCalendarMonths, calculateIstApplicationDeadline, formatIstTimestamp, getIstCalendarDate } from '../utils/date';
 import { generateRecruiterCredentials } from '../utils/credentials';
+import { normalizeGender, normalizeEligibleGender, isGenderEligible } from '../utils/serverHelpers';
 
 const STORAGE_KEYS = {
   USERS: 'iron_users_v1',
@@ -59,7 +60,9 @@ const INITIAL_PLACEMENTS: Placement[] = [];
 class IronStorage {
   private isSyncing = false;
   private syncListeners: Set<() => void> = new Set();
-  private lastSyncFingerprint = '';
+  private lastSyncRevisionsKey = '';
+  private consecutiveSyncErrors = 0;
+  private lastSyncAttemptAt = 0;
   private pendingEvaluationWrites = new Map<string, { evaluation: Evaluation; timestamp: number }>();
   private pendingEvaluationPromises = new Map<string, Promise<any>>();
   private evaluationSaveQueues = new Map<string, {
@@ -123,45 +126,50 @@ class IronStorage {
     });
   }
 
+  public getNextPollDelayMs(): number {
+    if (this.consecutiveSyncErrors > 0) {
+      // Exponential backoff: 5s -> 10s -> 20s -> 40s (capped)
+      return Math.min(40000, 5000 * Math.pow(2, this.consecutiveSyncErrors - 1));
+    }
+    // Adaptive jittered interval: 3–5 minutes (180s–300s) to conserve free-tier quotas
+    return 180000 + Math.floor(Math.random() * 120000);
+  }
+
+  public getLastSyncAttemptAt(): number {
+    return this.lastSyncAttemptAt;
+  }
+
+  public resetSyncState(): void {
+    this.lastSyncRevisionsKey = '';
+    this.consecutiveSyncErrors = 0;
+    api.sync.reset();
+  }
+
   public async syncWithBackend(): Promise<boolean> {
     if (this.isSyncing) return false;
     this.isSyncing = true;
+    this.lastSyncAttemptAt = Date.now();
     try {
       const data = await api.sync.getFullState();
-      if (data) {
-        // Compare complete normalized records so in-place changes to any field are detected.
-        const normalize = (value: any): any => {
-          if (Array.isArray(value)) return value.map(normalize);
-          if (value && typeof value === 'object') {
-            return Object.keys(value).sort().reduce((out: Record<string, any>, key) => {
-              out[key] = normalize(value[key]);
-              return out;
-            }, {});
-          }
-          return value;
-        };
-        const currentFingerprint = JSON.stringify(normalize({
-          students: data.students || [],
-          drives: data.drives || [],
-          rounds: data.rounds || [],
-          applications: data.applications || [],
-          candidates: data.candidates || [],
-          batches: data.batches || [],
-          batchStudents: data.batchStudents || [],
-          evaluations: data.evaluations || [],
-          roundResults: data.roundResults || [],
-          placements: data.placements || [],
-        }));
+      if (api.sync.lastStatus === 'error') {
+        this.consecutiveSyncErrors = Math.min(this.consecutiveSyncErrors + 1, 5);
+        return false;
+      }
 
-        if (currentFingerprint === this.lastSyncFingerprint) {
+      this.consecutiveSyncErrors = 0;
+      if (data) {
+        // Use server-issued scoped revision vector instead of recursive JSON.stringify over all records.
+        const revisionsKey = data.revisions ? JSON.stringify(data.revisions) : '';
+        if (revisionsKey && revisionsKey === this.lastSyncRevisionsKey) {
           return false;
         }
-        this.lastSyncFingerprint = currentFingerprint;
+        if (revisionsKey) {
+          this.lastSyncRevisionsKey = revisionsKey;
+        }
 
         if (Array.isArray(data.students)) {
           // D1 is authoritative, including the valid empty state.
           this.studentsCache = data.students;
-          this.notifyListeners();
         }
         if (Array.isArray(data.drives)) {
           // Merge drives while preserving recent local optimistic updates
@@ -234,6 +242,7 @@ class IronStorage {
       }
       return false;
     } catch (err) {
+      this.consecutiveSyncErrors = Math.min(this.consecutiveSyncErrors + 1, 5);
       console.warn('Backend sync warning (offline or fallback):', err);
       return false;
     } finally {
@@ -524,6 +533,7 @@ class IronStorage {
         minimumCgpa: driveData.minimumCgpa ?? 7.0,
         backlogRule: driveData.backlogRule ?? 0,
         eligibleBranches: driveData.eligibleBranches || ['CSE', 'CSIT', 'ECE'],
+        eligibleGender: normalizeEligibleGender(driveData.eligibleGender),
         driveDate,
         driveTime: driveData.driveTime || '09:00',
         location: driveData.location || 'Campus Auditorium',
@@ -771,6 +781,16 @@ class IronStorage {
     if (!branchAllowed) {
       reasons.push(
         `Branch (${student.branch}) is not in eligible branches list: ${drive.eligibleBranches.join(', ')}`
+      );
+    }
+
+    // Gender Check (ALL | MALE | FEMALE)
+    const requiredGender = normalizeEligibleGender(drive.eligibleGender);
+    if (!isGenderEligible(requiredGender, student.gender)) {
+      const studentGenderLabel = normalizeGender(student.gender);
+      const reqLabel = requiredGender === 'MALE' ? 'Male' : 'Female';
+      reasons.push(
+        `Gender (${studentGenderLabel}) does not match drive requirement (${reqLabel} only)`
       );
     }
 
@@ -1796,16 +1816,17 @@ Retained as permanent backup in accordance with IRON 6-Month Data Retention Poli
       `Minimum CGPA,"${drive.minimumCgpa}"`,
       `Max Backlogs,"${drive.backlogRule}"`,
       `Eligible Branches,"${drive.eligibleBranches.join('; ')}"`,
+      `Eligible Gender,"${normalizeEligibleGender(drive.eligibleGender)}"`,
       `Retention Expiry,"${drive.retentionExpiresAt}"`,
       `Status,"${drive.status}"`,
     ].join('\n');
     zip.file('drive_details.csv', driveDetailsCsv);
 
     // 3. Applications CSV
-    const appsHeaders = ['Roll Number,Student Name,Branch,CGPA,Backlogs,Applied At,Eligibility Status,Final Status'];
+    const appsHeaders = ['Roll Number,Student Name,Branch,Gender,CGPA,Backlogs,Applied At,Eligibility Status,Final Status'];
     const appRows = applications.map((a) => {
       const s = studentMap.get(a.studentId);
-      return `"${s?.rollNumber || ''}","${s?.fullName || ''}","${s?.branch || ''}",${s?.cgpa || ''},${s?.backlogCount || 0},"${formatIstTimestamp(a.appliedAt)}","${a.eligibilityStatus}","${a.status}"`;
+      return `"${s?.rollNumber || ''}","${s?.fullName || ''}","${s?.branch || ''}","${normalizeGender(s?.gender)}",${s?.cgpa || ''},${s?.backlogCount || 0},"${formatIstTimestamp(a.appliedAt)}","${a.eligibilityStatus}","${a.status}"`;
     });
     zip.file('applications.csv', [appsHeaders, ...appRows].join('\n'));
 

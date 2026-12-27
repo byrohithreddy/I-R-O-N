@@ -15,7 +15,6 @@ import {
   CheckCircle2,
   Search,
   ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
 
 interface PublicHomeProps {
@@ -39,54 +38,45 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ onOpenLogin, onRefresh }
   const previewDrives = availableDrives.slice(0, 2);
 
   const filteredDrives = publicDrives.filter((drive) => {
+    const q = searchTerm.toLowerCase();
     const matchesSearch =
-      drive.companyName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      drive.jobRole.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      drive.location.toLowerCase().includes(searchTerm.toLowerCase());
+      drive.companyName.toLowerCase().includes(q) ||
+      drive.jobRole.toLowerCase().includes(q) ||
+      drive.location.toLowerCase().includes(q);
     const matchesStatus = statusFilter === 'ALL' || drive.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
 
   return (
     <div className="space-y-10 pb-12">
-      <section className="relative isolate overflow-hidden rounded-[1.75rem] bg-[#111b18] text-white shadow-xl shadow-zinc-950/10">
+      {/* Institutional Hero */}
+      <section className="relative isolate overflow-hidden rounded-2xl bg-[var(--color-forest)] text-white shadow-[0_14px_40px_-24px_rgba(31,43,36,0.55)]">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-40"
+          className="pointer-events-none absolute -right-32 -top-40 h-[30rem] w-[30rem] rounded-full opacity-25"
           style={{
-            backgroundImage:
-              'linear-gradient(rgb(255 255 255 / 0.045) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.045) 1px, transparent 1px)',
-            backgroundSize: '48px 48px',
-            maskImage: 'linear-gradient(90deg, transparent, black 55%)',
-          }}
-        />
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -right-40 -top-48 h-[34rem] w-[34rem] rounded-full"
-          style={{
-            background: 'radial-gradient(circle, rgb(163 230 53 / 0.17), transparent 68%)',
+            background: 'radial-gradient(circle, #AA8B56, transparent 70%)',
           }}
         />
 
-        <div className="relative grid gap-10 px-6 py-9 sm:px-10 sm:py-12 lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:gap-14 lg:px-14 lg:py-16">
+        <div className="relative grid gap-8 px-5 py-7 sm:gap-10 sm:px-10 sm:py-12 lg:grid-cols-[1.12fr_0.88fr] lg:items-center lg:gap-12 lg:px-12 lg:py-14">
           <div className="max-w-2xl">
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-300">
-              <span className="h-1.5 w-1.5 rounded-full bg-lime-300 shadow-[0_0_12px_rgba(190,242,100,0.9)]" />
-              Campus opportunities, in one place
-            </div>
+            <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#E4DFC5] sm:mb-4">
+              Campus Placement Operations
+            </p>
 
-            <BlurText className="max-w-2xl text-[2.7rem] font-semibold leading-[1.04] tracking-[-0.055em] text-white sm:text-5xl lg:text-[3.75rem]">
-              Make your next move count<span className="text-lime-300">.</span>
+            <BlurText className="max-w-2xl text-[2rem] font-semibold leading-[1.08] tracking-[-0.04em] text-white sm:text-5xl lg:text-[3.4rem]">
+              Make your next move count<span className="text-[#D8BE8A]">.</span>
             </BlurText>
-            <p className="mt-5 max-w-xl text-sm leading-7 text-zinc-300 sm:text-base">
-              Find campus recruitment drives that fit your goals. Check eligibility, explore each role,
-              and apply with your college roll number—all through IRON.
+            <p className="mt-5 max-w-xl text-sm leading-7 text-[#E4EAE3] sm:text-base">
+              Browse active campus recruitment drives, verify eligibility criteria upfront, and submit
+              applications directly with your college roll number.
             </p>
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <a
                 href="#opportunities"
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-lime-300 px-5 text-sm font-semibold text-[#172015] transition-colors hover:bg-lime-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-200 focus-visible:ring-offset-2 focus-visible:ring-offset-[#111b18]"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[var(--color-ivory)] px-5 text-sm font-semibold text-[#1F2B24] transition-colors hover:bg-[#E5DEC0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#395144]"
               >
                 Explore opportunities
                 <ArrowDown className="h-4 w-4" />
@@ -94,50 +84,55 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ onOpenLogin, onRefresh }
               <button
                 type="button"
                 onClick={onOpenLogin}
-                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/20 px-5 text-sm font-medium text-white transition-colors hover:border-white/40 hover:bg-white/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-lime-200 focus-visible:ring-offset-2 focus-visible:ring-offset-[#111b18]"
+                className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-white/25 px-5 text-sm font-medium text-white transition-colors hover:border-[#F0EBCE]/60 hover:bg-[#4E6C50] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0EBCE] focus-visible:ring-offset-2 focus-visible:ring-offset-[#395144]"
               >
                 Placement team login
                 <ArrowUpRight className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="mt-9 flex flex-wrap gap-x-5 gap-y-2 text-[11px] text-zinc-400">
+            <div className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-xs text-[#DCE3DA]">
               <span className="inline-flex items-center gap-2">
-                <CheckCircle2 className="h-3.5 w-3.5 text-lime-300" />
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#D8BE8A]" />
                 Verified eligibility
               </span>
               <span className="inline-flex items-center gap-2">
-                <CheckCircle2 className="h-3.5 w-3.5 text-lime-300" />
-                Applications in one place
+                <CheckCircle2 className="h-3.5 w-3.5 text-[#D8BE8A]" />
+                Single roll-number application
               </span>
             </div>
           </div>
 
           <SpotlightCard
-            delay={0.12}
-            className="rounded-2xl border border-white/10 bg-[#1a2822]/90 p-5 shadow-2xl shadow-black/20 backdrop-blur sm:p-6"
+            delay={0.08}
+            className="rounded-xl border border-white/15 bg-[#2D4036] p-5 sm:p-6"
           >
             <div className="flex items-start justify-between gap-4">
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-400">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D8BE8A]">
                   Placement board
                 </p>
-                <p className="mt-1 text-lg font-semibold tracking-tight text-white">Open opportunities</p>
+                <p className="mt-1 text-lg font-semibold tracking-tight text-white">
+                  Open opportunities
+                </p>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-lime-300/20 bg-lime-300/10 px-2.5 py-1 text-[10px] font-medium text-lime-200">
-                <Sparkles className="h-3 w-3" />
-                Live
+              <span className="text-[11px] font-medium text-[#E4DFC5]">
+                Active cycle
               </span>
             </div>
 
             <div className="my-5 grid grid-cols-2 gap-3">
-              <div className="rounded-xl border border-white/[0.08] bg-white/[0.035] p-3.5">
-                <p className="font-mono text-2xl font-semibold tabular-nums text-white">{availableDrives.length}</p>
-                <p className="mt-1 text-[10px] text-zinc-400">Open drives</p>
+              <div className="rounded-lg border border-white/10 bg-[#395144] p-3.5">
+                <p className="font-mono text-2xl font-semibold tabular-nums text-white">
+                  {availableDrives.length}
+                </p>
+                <p className="mt-1 text-[11px] text-[#DCE3DA]">Open drives</p>
               </div>
-              <div className="rounded-xl border border-white/[0.08] bg-white/[0.035] p-3.5">
-                <p className="font-mono text-2xl font-semibold tabular-nums text-white">{companyCount}</p>
-                <p className="mt-1 text-[10px] text-zinc-400">Hiring companies</p>
+              <div className="rounded-lg border border-white/10 bg-[#395144] p-3.5">
+                <p className="font-mono text-2xl font-semibold tabular-nums text-white">
+                  {companyCount}
+                </p>
+                <p className="mt-1 text-[11px] text-[#DCE3DA]">Hiring companies</p>
               </div>
             </div>
 
@@ -146,20 +141,28 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ onOpenLogin, onRefresh }
                 previewDrives.map((drive) => (
                   <div
                     key={drive.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#111b18]/70 px-3.5 py-3"
+                    className="flex items-center justify-between gap-3 rounded-lg border border-white/10 bg-[#25362D] px-3.5 py-3"
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-white">{drive.companyName}</p>
-                      <p className="mt-0.5 truncate text-[10px] text-zinc-400">{drive.jobRole}</p>
+                      <p className="truncate text-xs font-semibold text-white">
+                        {drive.companyName}
+                      </p>
+                      <p className="mt-0.5 truncate text-[11px] text-[#CBD4C8]">
+                        {drive.jobRole}
+                      </p>
                     </div>
-                    <span className="shrink-0 font-mono text-[11px] font-medium text-lime-200">{drive.package}</span>
+                    <span className="shrink-0 font-mono text-xs font-medium tabular-nums text-[#F0EBCE]">
+                      {drive.package}
+                    </span>
                   </div>
                 ))
               ) : (
-                <div className="rounded-xl border border-dashed border-white/15 px-4 py-5 text-center">
-                  <p className="text-xs font-medium text-zinc-200">Your next opportunity is on its way.</p>
-                  <p className="mt-1 text-[10px] leading-5 text-zinc-400">
-                    New campus drives will appear here as soon as they are announced.
+                <div className="rounded-lg border border-dashed border-white/20 px-4 py-5 text-center">
+                  <p className="text-xs font-medium text-[#F0EBCE]">
+                    New drives will appear here soon.
+                  </p>
+                  <p className="mt-1 text-[11px] leading-5 text-[#CBD4C8]">
+                    Check back once the placement office publishes upcoming schedules.
                   </p>
                 </div>
               )}
@@ -167,7 +170,7 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ onOpenLogin, onRefresh }
 
             <a
               href="#opportunities"
-              className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-lime-200 transition-colors hover:text-lime-100"
+              className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-[#F0EBCE] transition-colors hover:text-white"
             >
               View the opportunity board
               <ArrowRight className="h-3.5 w-3.5" />
@@ -176,75 +179,85 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ onOpenLogin, onRefresh }
         </div>
       </section>
 
+      {/* Summary Strip */}
       <section aria-label="Placement overview" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white p-4">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-lime-50 text-lime-800">
+        <div className="flex items-center gap-3.5 rounded-xl border border-[var(--color-border)] bg-white p-4">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#EDF2EB] text-[var(--color-forest)]">
             <BriefcaseBusiness className="h-4 w-4" />
           </span>
           <div>
-            <p className="font-mono text-xl font-semibold tabular-nums text-zinc-950">{availableDrives.length}</p>
-            <p className="text-[11px] text-zinc-500">Open campus drives</p>
+            <p className="font-mono text-xl font-semibold tabular-nums text-[var(--color-forest)]">
+              {availableDrives.length}
+            </p>
+            <p className="text-xs text-[var(--color-text-secondary)]">Open campus drives</p>
           </div>
         </div>
-        <div className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white p-4">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-zinc-100 text-zinc-700">
+        <div className="flex items-center gap-3.5 rounded-xl border border-[var(--color-border)] bg-white p-4">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#EDF2EB] text-[var(--color-moss)]">
             <ShieldCheck className="h-4 w-4" />
           </span>
           <div>
-            <p className="text-sm font-semibold text-zinc-950">Eligibility, upfront</p>
-            <p className="text-[11px] text-zinc-500">Know the criteria before you apply</p>
+            <p className="text-sm font-semibold text-[var(--color-text-primary)]">Eligibility, upfront</p>
+            <p className="text-xs text-[var(--color-text-secondary)]">
+              Criteria verified against Master DB
+            </p>
           </div>
         </div>
-        <div className="flex items-center gap-3 rounded-xl border border-zinc-200 bg-white p-4">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-800">
+        <div className="flex items-center gap-3.5 rounded-xl border border-[var(--color-border)] bg-white p-4">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--color-ivory)] text-[var(--color-bronze-text)]">
             <CalendarDays className="h-4 w-4" />
           </span>
           <div>
-            <p className="text-sm font-semibold text-zinc-950">One place to start</p>
-            <p className="text-[11px] text-zinc-500">Browse dates, roles, and application windows</p>
+            <p className="text-sm font-semibold text-[var(--color-text-primary)]">One place to start</p>
+            <p className="text-xs text-[var(--color-text-secondary)]">
+              Dates, roles, and strict cutoff windows
+            </p>
           </div>
         </div>
       </section>
 
+      {/* Opportunity Board */}
       <section id="opportunities" className="scroll-mt-24 space-y-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-emerald-800">
-              The opportunity board
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--color-bronze-text)]">
+              Opportunity board
             </p>
-            <h2 className="mt-1 text-2xl font-semibold tracking-tight text-zinc-950 sm:text-3xl">
+            <h2 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--color-forest)] sm:text-3xl">
               Find your next role
             </h2>
-            <p className="mt-1.5 text-xs leading-5 text-zinc-500">
-              Search campus drives and review the criteria before applying.
+            <p className="mt-1 text-xs leading-5 text-[var(--color-text-secondary)]">
+              Search active campus drives and review eligibility criteria before applying.
             </p>
           </div>
-          <p className="text-xs text-zinc-500">
-            <span className="font-mono font-semibold tabular-nums text-zinc-900">{filteredDrives.length}</span>{' '}
+          <p className="text-xs text-[var(--color-text-secondary)]">
+            <span className="font-mono font-semibold tabular-nums text-[var(--color-text-primary)]">
+              {filteredDrives.length}
+            </span>{' '}
             {filteredDrives.length === 1 ? 'drive' : 'drives'} shown
           </p>
         </div>
 
-        <div className="flex flex-col gap-3 rounded-2xl border border-zinc-200 bg-zinc-50/80 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+        <div className="flex flex-col gap-3 rounded-xl border border-[var(--color-border)] bg-white p-3 sm:flex-row sm:items-center sm:justify-between sm:p-3.5">
           <label className="relative block w-full sm:max-w-sm">
             <span className="sr-only">Search by company, role, or location</span>
             <Search
               aria-hidden="true"
-              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400"
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-text-secondary)]"
             />
             <input
               type="search"
               placeholder="Search company, role, or location"
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
-              className="min-h-10 w-full rounded-lg border border-zinc-200 bg-white py-2 pl-9 pr-3 text-xs text-zinc-900 outline-none transition placeholder:text-zinc-400 focus:border-emerald-800 focus:ring-2 focus:ring-emerald-800/10"
+              className="iron-input min-h-10 w-full py-2 pl-9 pr-3 text-xs"
             />
           </label>
 
           <div
             role="group"
             aria-label="Filter drives by status"
-            className="flex max-w-full items-center gap-1 overflow-x-auto rounded-lg border border-zinc-200 bg-white p-1 text-[11px]"
+            className="flex max-w-full items-center gap-1 overflow-x-auto rounded-lg border border-[var(--color-border)] bg-[var(--color-page)] p-1 text-xs"
           >
             {(['ALL', 'UPCOMING', 'ONGOING', 'COMPLETED'] as const).map((status) => (
               <button
@@ -252,10 +265,10 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ onOpenLogin, onRefresh }
                 type="button"
                 aria-pressed={statusFilter === status}
                 onClick={() => setStatusFilter(status)}
-                className={`shrink-0 rounded-md px-3 py-2 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-800/30 ${
+                className={`shrink-0 rounded-md px-3 py-1.5 font-medium transition-colors ${
                   statusFilter === status
-                    ? 'bg-[#17231e] text-white'
-                    : 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950'
+                    ? 'bg-[var(--color-forest)] text-white'
+                    : 'text-[var(--color-text-secondary)] hover:bg-white hover:text-[var(--color-text-primary)]'
                 }`}
               >
                 {status === 'ALL' ? 'All drives' : status.charAt(0) + status.slice(1).toLowerCase()}
@@ -265,13 +278,15 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ onOpenLogin, onRefresh }
         </div>
 
         {filteredDrives.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-zinc-300 bg-white px-6 py-16 text-center">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-zinc-100 text-zinc-500">
+          <div className="rounded-xl border border-dashed border-[var(--color-border)] bg-white px-6 py-16 text-center">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-lg bg-[var(--color-page)] text-[var(--color-moss)]">
               <Search className="h-5 w-5" />
             </div>
-            <h3 className="mt-4 text-sm font-semibold text-zinc-950">No matching drives</h3>
-            <p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-zinc-500">
-              Try a different search or status filter. Check back soon for new campus opportunities.
+            <h3 className="mt-4 text-sm font-semibold text-[var(--color-text-primary)]">
+              No matching drives
+            </h3>
+            <p className="mx-auto mt-1 max-w-sm text-xs leading-5 text-[var(--color-text-secondary)]">
+              Try a different search query or status filter. Check back for newly published drives.
             </p>
             {(searchTerm || statusFilter !== 'ALL') && (
               <button
@@ -280,7 +295,7 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ onOpenLogin, onRefresh }
                   setSearchTerm('');
                   setStatusFilter('ALL');
                 }}
-                className="mt-4 text-xs font-semibold text-emerald-900 underline decoration-emerald-900/30 underline-offset-4 hover:text-emerald-700"
+                className="mt-4 text-xs font-semibold text-[var(--color-forest)] underline decoration-[var(--color-bronze)] underline-offset-4 hover:text-[var(--color-moss)]"
               >
                 Clear search and filters
               </button>
@@ -292,7 +307,7 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ onOpenLogin, onRefresh }
               <DriveCard
                 key={drive.id}
                 drive={drive}
-                delay={index * 0.05}
+                delay={index * 0.04}
                 onApply={(selectedDrive) => setSelectedDriveForApply(selectedDrive)}
                 onViewDetails={(selectedDrive) => setSelectedDriveForDetails(selectedDrive)}
               />
@@ -301,36 +316,49 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ onOpenLogin, onRefresh }
         )}
       </section>
 
-      <section className="overflow-hidden rounded-2xl border border-zinc-200 bg-[#f5f7f3]">
+      {/* Warm Ivory Process Band */}
+      <section className="iron-panel-warm overflow-hidden">
         <div className="grid gap-7 p-6 sm:p-8 lg:grid-cols-[0.8fr_1.2fr] lg:items-start lg:p-9">
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-emerald-800">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--color-bronze-text)]">
               How it works
             </p>
-            <h2 className="mt-2 max-w-sm text-xl font-semibold leading-snug tracking-tight text-zinc-950">
+            <h2 className="mt-2 max-w-sm text-xl font-semibold leading-snug tracking-tight text-[var(--color-forest)]">
               From finding a drive to tracking your progress.
             </h2>
           </div>
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
-            <div className="border-t border-zinc-300 pt-3">
-              <span className="font-mono text-[10px] text-emerald-900">01 / DISCOVER</span>
-              <h3 className="mt-2 text-xs font-semibold text-zinc-950">Find a good fit</h3>
-              <p className="mt-1.5 text-[11px] leading-5 text-zinc-600">
-                Compare roles, drive dates, and eligibility criteria before you apply.
+            <div className="border-t border-[#C9C09A] pt-3">
+              <span className="font-mono text-[11px] font-semibold text-[var(--color-bronze-text)]">
+                01 / Discover
+              </span>
+              <h3 className="mt-2 text-xs font-semibold text-[var(--color-forest)]">
+                Find a good fit
+              </h3>
+              <p className="mt-1.5 text-xs leading-5 text-[#434F45]">
+                Compare roles, drive dates, and academic criteria before you apply.
               </p>
             </div>
-            <div className="border-t border-zinc-300 pt-3">
-              <span className="font-mono text-[10px] text-emerald-900">02 / APPLY</span>
-              <h3 className="mt-2 text-xs font-semibold text-zinc-950">Use your roll number</h3>
-              <p className="mt-1.5 text-[11px] leading-5 text-zinc-600">
-                Apply with your college roll number—no separate student account required.
+            <div className="border-t border-[#C9C09A] pt-3">
+              <span className="font-mono text-[11px] font-semibold text-[var(--color-bronze-text)]">
+                02 / Apply
+              </span>
+              <h3 className="mt-2 text-xs font-semibold text-[var(--color-forest)]">
+                Use your roll number
+              </h3>
+              <p className="mt-1.5 text-xs leading-5 text-[#434F45]">
+                Apply with your college roll number—no separate student account needed.
               </p>
             </div>
-            <div className="border-t border-zinc-300 pt-3">
-              <span className="font-mono text-[10px] text-emerald-900">03 / PROGRESS</span>
-              <h3 className="mt-2 text-xs font-semibold text-zinc-950">Follow each round</h3>
-              <p className="mt-1.5 text-[11px] leading-5 text-zinc-600">
-                Keep up with your application as coordinators and recruiters update each stage.
+            <div className="border-t border-[#C9C09A] pt-3">
+              <span className="font-mono text-[11px] font-semibold text-[var(--color-bronze-text)]">
+                03 / Progress
+              </span>
+              <h3 className="mt-2 text-xs font-semibold text-[var(--color-forest)]">
+                Follow each round
+              </h3>
+              <p className="mt-1.5 text-xs leading-5 text-[#434F45]">
+                Progress through coordinated batches and verified recruiter evaluations.
               </p>
             </div>
           </div>

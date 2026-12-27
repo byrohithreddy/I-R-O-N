@@ -3,6 +3,7 @@ import { Modal } from '../common/Modal';
 import { Drive, Placement, Student } from '../../types';
 import { ironStorage } from '../../services/storage';
 import { formatIstTimestamp } from '../../utils/date';
+import { StatusBadge } from '../common/StatusBadge';
 import { Download, Search } from 'lucide-react';
 
 interface PublicSelectedModalProps {
@@ -48,7 +49,8 @@ export const PublicSelectedModal: React.FC<PublicSelectedModalProps> = ({
   const handleExportCSV = () => {
     const headers = ['Roll Number,Student Name,Department,Branch,Package,Date'];
     const lines = rows.map(
-      (r) => `"${r.rollNumber}","${r.name}","${r.department}","${r.branch}","${r.package}","${formatIstTimestamp(r.selectedAt, { dateStyle: 'medium' })}"`
+      (r) =>
+        `"${r.rollNumber}","${r.name}","${r.department}","${r.branch}","${r.package}","${formatIstTimestamp(r.selectedAt, { dateStyle: 'medium' })}"`
     );
     const content = [headers, ...lines].join('\n');
     const blob = new Blob([content], { type: 'text/csv;charset=utf-8;' });
@@ -59,6 +61,7 @@ export const PublicSelectedModal: React.FC<PublicSelectedModalProps> = ({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -72,7 +75,7 @@ export const PublicSelectedModal: React.FC<PublicSelectedModalProps> = ({
       <div className="space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div className="relative flex-1 max-w-sm">
-            <span className="absolute inset-y-0 left-0 flex items-center pl-2.5 pointer-events-none text-zinc-400">
+            <span className="absolute inset-y-0 left-0 flex items-center pl-2.5 pointer-events-none text-[var(--color-text-secondary)]">
               <Search className="w-3.5 h-3.5" />
             </span>
             <input
@@ -80,7 +83,7 @@ export const PublicSelectedModal: React.FC<PublicSelectedModalProps> = ({
               placeholder="Search by name, roll no, department..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-8 pr-3 py-1.5 text-xs border border-zinc-300 rounded focus:outline-none focus:ring-1 focus:ring-zinc-900"
+              className="iron-input w-full pl-8 pr-3 py-2 text-xs"
             />
           </div>
 
@@ -88,22 +91,22 @@ export const PublicSelectedModal: React.FC<PublicSelectedModalProps> = ({
             <button
               type="button"
               onClick={handleExportCSV}
-              className="px-3 py-1.5 text-xs font-medium text-zinc-700 bg-white border border-zinc-300 hover:bg-zinc-50 rounded transition-colors flex items-center gap-1.5 shrink-0"
+              className="iron-btn-secondary px-3 py-2 text-xs flex items-center gap-1.5 shrink-0"
             >
-              <Download className="w-3.5 h-3.5 text-zinc-500" />
+              <Download className="w-3.5 h-3.5 text-[var(--color-moss)]" />
               <span>Export CSV</span>
             </button>
           )}
         </div>
 
         {rows.length === 0 ? (
-          <div className="py-12 text-center text-xs text-zinc-500 border border-dashed border-zinc-300 rounded">
+          <div className="py-12 text-center text-xs text-[var(--color-text-secondary)] border border-dashed border-[var(--color-border)] rounded-lg">
             No candidates have been finalized for this drive yet.
           </div>
         ) : (
-          <div className="border border-zinc-200 rounded overflow-x-auto">
-          <table className="w-full text-left text-xs min-w-[500px]">
-              <thead className="bg-zinc-50 border-b border-zinc-200 text-zinc-600 font-semibold uppercase tracking-wider text-[11px]">
+          <div className="border border-[var(--color-border)] rounded-lg overflow-x-auto">
+            <table className="w-full text-left text-xs min-w-[500px]">
+              <thead className="bg-[var(--color-page)] border-b border-[var(--color-border)] text-[var(--color-text-secondary)] font-semibold uppercase tracking-[0.08em] text-[11px]">
                 <tr>
                   <th className="py-2.5 px-3">Roll Number</th>
                   <th className="py-2.5 px-3">Student Name</th>
@@ -111,17 +114,20 @@ export const PublicSelectedModal: React.FC<PublicSelectedModalProps> = ({
                   <th className="py-2.5 px-3 text-right">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-200">
+              <tbody className="divide-y divide-[var(--color-border)]">
                 {rows.map((r) => (
-                  <tr key={r.id} className="hover:bg-zinc-50/50">
-                    <td className="py-2 px-3 font-mono font-medium text-zinc-900">{r.rollNumber}</td>
-                    <td className="py-2 px-3 font-medium text-zinc-950">{r.name}</td>
-                    <td className="py-2 px-3 text-zinc-600">{r.department}</td>
-                    <td className="py-2 px-3 text-right">
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-                        Placed
-                      </span>
+                  <tr key={r.id} className="hover:bg-[var(--color-page)]/70">
+                    <td className="py-2.5 px-3 font-mono font-medium text-[var(--color-forest)]">
+                      {r.rollNumber}
+                    </td>
+                    <td className="py-2.5 px-3 font-medium text-[var(--color-text-primary)]">
+                      {r.name}
+                    </td>
+                    <td className="py-2.5 px-3 text-[var(--color-text-secondary)]">
+                      {r.department}
+                    </td>
+                    <td className="py-2.5 px-3 text-right">
+                      <StatusBadge status="PLACED" />
                     </td>
                   </tr>
                 ))}
@@ -130,11 +136,11 @@ export const PublicSelectedModal: React.FC<PublicSelectedModalProps> = ({
           </div>
         )}
 
-        <div className="flex justify-end pt-3 border-t border-zinc-200">
+        <div className="flex justify-end pt-3 border-t border-[var(--color-border)]">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2 text-xs font-medium text-zinc-700 bg-white border border-zinc-300 rounded hover:bg-zinc-50 transition-colors"
+            className="iron-btn-secondary px-4 py-2 text-xs"
           >
             Close
           </button>

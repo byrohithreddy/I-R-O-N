@@ -27,7 +27,9 @@ async function request<T>(endpoint: string, options: RequestInit = {}, retries =
 
     // If server is transiently overloaded or recovering (502/503/504/429) and we have retries left
     if (retries > 0 && [429, 502, 503, 504].includes(response.status)) {
-      const jitterMs = 120 + Math.floor(Math.random() * 180);
+      const retryAfterHeader = response.headers.get('Retry-After');
+      const retryAfterMs = retryAfterHeader ? Math.min(3000, Math.max(200, Number(retryAfterHeader) * 1000)) : 0;
+      const jitterMs = retryAfterMs || (150 + Math.floor(Math.random() * 200));
       await new Promise((resolve) => setTimeout(resolve, jitterMs));
       return request<T>(endpoint, options, retries - 1);
     }
@@ -76,6 +78,7 @@ export const api = {
       });
       sessionStorage.setItem('iron_auth_token', res.token);
       sessionStorage.setItem('iron_active_user', JSON.stringify(res.user));
+      api.sync.reset();
       return res;
     },
 
@@ -86,6 +89,7 @@ export const api = {
     logout() {
       sessionStorage.removeItem('iron_auth_token');
       sessionStorage.removeItem('iron_active_user');
+      api.sync.reset();
     },
   },
 
@@ -96,6 +100,21 @@ export const api = {
       if (search) params.append('search', search);
       if (branch) params.append('branch', branch);
       return request<Student[]>(`/students?${params.toString()}`);
+    },
+
+    async getPaginated(options: { search?: string; branch?: string; page?: number; limit?: number } = {}): Promise<{
+      items: Student[];
+      total: number;
+      page: number;
+      limit: number;
+      totalPages: number;
+    }> {
+      const params = new URLSearchParams({ paginated: '1' });
+      if (options.search) params.append('search', options.search);
+      if (options.branch && options.branch !== 'ALL') params.append('branch', options.branch);
+      if (options.page) params.append('page', String(options.page));
+      if (options.limit) params.append('limit', String(options.limit));
+      return request(`/students?${params.toString()}`);
     },
 
     async getByRollNumber(rollNumber: string): Promise<Student> {
@@ -304,10 +323,18 @@ export const api = {
     },
   },
 
-  // Real-Time Sync & Consolidation (with ETag & 304 Not Modified Support)
+  // Real-Time Sync & Consolidation (Scoped ETag / 304 + in-flight request deduplication)
   sync: {
     lastEtag: '' as string,
-    async getFullState(): Promise<{
+    lastStatus: 'idle' as 'idle' | 'ok' | 'not_modified' | 'error',
+    inFlight: null as Promise<any> | null,
+    reset() {
+      this.lastEtag = '';
+      this.lastStatus = 'idle';
+      this.inFlight = null;
+    },
+    async getFullState(options?: { includeStudents?: boolean }): Promise<{
+      revisions?: Record<string, number>;
       students: Student[];
       drives: Drive[];
       rounds: DriveRound[];
@@ -319,33 +346,51 @@ export const api = {
       roundResults: any[];
       placements: Placement[];
     } | null> {
-      try {
-        const headers: Record<string, string> = {
-          ...getAuthHeaders() as Record<string, string>,
-        };
-        if (this.lastEtag) {
-          headers['If-None-Match'] = this.lastEtag;
-        }
-
-        const res = await fetch(`${API_BASE}/sync`, { headers });
-        if (res.status === 304) {
-          return null; // Not modified: data unchanged on server
-        }
-
-        const etag = res.headers.get('ETag');
-        if (etag) {
-          this.lastEtag = etag;
-        }
-
-        if (!res.ok) {
-          return null;
-        }
-
-        const data = await res.json();
-        return data;
-      } catch {
-        return null;
+      if (this.inFlight) {
+        return this.inFlight;
       }
+
+      const includeStudents = options?.includeStudents !== false;
+      const query = includeStudents ? '' : '?includeStudents=0';
+
+      const runner = (async () => {
+        try {
+          const headers: Record<string, string> = {
+            ...(getAuthHeaders() as Record<string, string>),
+          };
+          if (this.lastEtag && includeStudents) {
+            headers['If-None-Match'] = this.lastEtag;
+          }
+
+          const res = await fetch(`${API_BASE}/sync${query}`, { headers });
+          if (res.status === 304) {
+            this.lastStatus = 'not_modified';
+            return null;
+          }
+
+          const etag = res.headers.get('ETag');
+          if (etag && includeStudents) {
+            this.lastEtag = etag;
+          }
+
+          if (!res.ok) {
+            this.lastStatus = 'error';
+            return null;
+          }
+
+          const data = await res.json();
+          this.lastStatus = 'ok';
+          return data;
+        } catch {
+          this.lastStatus = 'error';
+          return null;
+        } finally {
+          this.inFlight = null;
+        }
+      })();
+
+      this.inFlight = runner;
+      return runner;
     },
   },
 

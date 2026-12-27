@@ -23,11 +23,13 @@ export interface Student {
   backlogCount: number;
   activeBacklogs?: number;
   historyOfBacklogs?: number;
-  gender?: string;
+  gender?: 'MALE' | 'FEMALE' | 'OTHER' | string;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
 }
+
+export type EligibleGender = 'ALL' | 'MALE' | 'FEMALE';
 
 export type DriveStatus = 'DRAFT' | 'UPCOMING' | 'ONGOING' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED';
 
@@ -48,6 +50,7 @@ export interface Drive {
   minimumCgpa: number;
   backlogRule: number | string; // Maximum allowed backlogs (e.g., 0, 1, or 'NOT_APPLICABLE')
   eligibleBranches: string[];
+  eligibleGender?: EligibleGender;
   driveDate: string; // YYYY-MM-DD
   driveTime: string; // HH:mm
   location: string;
