@@ -8,7 +8,6 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-7.0-4E6C50?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
 [![Cloudflare D1](https://img.shields.io/badge/Database-Cloudflare%20D1%20SQLite-AA8B56?style=flat-square&logo=cloudflare)](https://developers.cloudflare.com/d1/)
 [![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-4.0-395144?style=flat-square&logo=tailwindcss)](https://tailwindcss.com/)
-[![Architecture Diagram](https://img.shields.io/badge/Architecture-GitDiagram-4E6C50?style=flat-square)](https://gitdiagram.com/byrohithreddy/i-r-o-n?utm_source=readme&utm_medium=picture)
 [![License](https://img.shields.io/badge/License-Proprietary%20%2F%20All%20Rights%20Reserved-765B30?style=flat-square)](#license--intellectual-property)
 
 [Overview](#overview) • [System Architecture](#system-architecture) • [Navigation & UX](#navigation--role-tailored-ux) • [Fresh Database Schema](#fresh-database-schema) • [Cloudflare Deployment](#cloudflare-deployment) • [Security](#security--credential-lifecycle) • [Optimizations](#performance--free-tier-optimizations) • [Test Report](#verification--test-report) • [License](#license--intellectual-property)
@@ -27,30 +26,11 @@ It runs on a **100% free-tier Cloudflare Pages + D1 SQLite architecture** with f
 
 ## System Architecture
 
-```
-                     +------------------------------------------+
-                     |        I.R.O.N. Standalone PWA           |
-                     |    React 19 · TypeScript · Tailwind v4   |
-                     |  sw.js · Web Push · Adaptive ETag Sync   |
-                     +------------------------------------------+
-                                          |
-                               HTTPS / REST / Gzip
-                                          |
-                        +-----------------+-----------------+
-                        |                                   |
-          [ Cloudflare Pages Functions ]          [ Node.js / Express ]
-           functions/api/[[route]].ts              src/server/routes.ts
-                        |                                   |
-                        v                                   v
-            [ Cloudflare D1 SQLite ]               [ Local node:sqlite ]
-            schema.sql (17 tables)                 WAL · PRAGMAs · Sync
-                        |
-          Service Binding (private)
-                        v
-            [ IRON_NOTIFY Worker ]  --->  [ Cloudflare Queue + DLQ ]
-            workers/iron-notify/          iron-notifications
-           Web Crypto RFC 8291 VAPID      5-min recovery & reminders
-```
+<div align="center">
+
+![I.R.O.N. System Architecture](./public/system-architecture.png)
+
+</div>
 
 ### Dual-Runtime Parity & Notification Isolation
 - **Edge Runtime (`functions/api/[[route]].ts`)**: Serverless Cloudflare Pages Functions executing parameterized D1 statements and atomic `db.batch()` transactions with CORS exposing `ETag`, `X-Iron-Revisions`, and `Retry-After`.
@@ -186,7 +166,8 @@ See [`DESIGN.md`](./DESIGN.md) for full derived tokens and contrast guidelines, 
 ├── public/
 │   ├── icons/                     # Standalone PWA icons (192, 512, maskable-512)
 │   ├── manifest.webmanifest       # Standalone PWA Web App Manifest
-│   └── sw.js                      # App-shell cache & Web Push service worker (no /api caching)
+│   ├── sw.js                      # App-shell cache & Web Push service worker (no /api caching)
+│   └── system-architecture.png    # Repository system architecture diagram
 ├── workers/iron-notify/
 │   ├── index.ts                   # Private push Worker (Service Binding, Queue consumer, cron)
 │   ├── webpush.ts                 # Native Web Crypto RFC 8291 + ES256 VAPID signer
