@@ -26,6 +26,8 @@ It runs on a **100% free-tier Cloudflare Pages + D1 SQLite architecture** with f
 
 ## System Architecture
 
+[![Architecture diagram of byrohithreddy/i-r-o-n](https://gitdiagram.com/byrohithreddy/i-r-o-n/diagram.png)](https://gitdiagram.com/byrohithreddy/i-r-o-n?utm_source=readme&utm_medium=picture)
+
 ```
                      +------------------------------------------+
                      |        I.R.O.N. Standalone PWA           |
