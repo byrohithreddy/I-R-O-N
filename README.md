@@ -28,9 +28,9 @@ It runs on a **100% free-tier Cloudflare Pages + D1 SQLite architecture** with f
 
 ```
                      +------------------------------------------+
-                     |             I.R.O.N. Web SPA             |
+                     |        I.R.O.N. Standalone PWA           |
                      |    React 19 · TypeScript · Tailwind v4   |
-                     |   Adaptive Sync · Scoped ETag Caching    |
+                     |  sw.js · Web Push · Adaptive ETag Sync   |
                      +------------------------------------------+
                                           |
                                HTTPS / REST / Gzip
@@ -42,19 +42,20 @@ It runs on a **100% free-tier Cloudflare Pages + D1 SQLite architecture** with f
                         |                                   |
                         v                                   v
             [ Cloudflare D1 SQLite ]               [ Local node:sqlite ]
-               schema.sql + seed                    WAL · PRAGMAs · Sync
-                        |                                   |
-                        +-----------------+-----------------+
-                                          |
-                            [ sync_revisions table ]
-                       Scoped keys: public · students · tpo
-                                 drive:<driveId>
+            schema.sql (17 tables)                 WAL · PRAGMAs · Sync
+                        |
+          Service Binding (private)
+                        v
+            [ IRON_NOTIFY Worker ]  --->  [ Cloudflare Queue + DLQ ]
+            workers/iron-notify/          iron-notifications
+           Web Crypto RFC 8291 VAPID      5-min recovery & reminders
 ```
 
-### Dual-Runtime Parity
+### Dual-Runtime Parity & Notification Isolation
 - **Edge Runtime (`functions/api/[[route]].ts`)**: Serverless Cloudflare Pages Functions executing parameterized D1 statements and atomic `db.batch()` transactions with CORS exposing `ETag`, `X-Iron-Revisions`, and `Retry-After`.
+- **Private Push Worker (`workers/iron-notify/`)**: Isolated Worker (`workers_dev = false`) reached only via private Service Binding, Cloudflare Queue (`iron-notifications` + DLQ), and a 5-minute cron trigger for stale outbox recovery and `DRIVE_UPCOMING` reminders. Encrypts Web Push payloads natively using Web Crypto RFC 8291 (`aes128gcm`) and ES256 VAPID JWTs.
 - **Local Runtime (`server.ts` & `src/server/routes.ts`)**: Express server with identical API contracts, SQL constraints, PBKDF2/JWT verification, and zero-dependency `node:zlib` gzip compression for `/api` JSON payloads over 1 KB.
-- **Shared Helpers (`src/utils/serverHelpers.ts`)**: Centralizes D1 parameter chunking (`<= 85` bound params per query), campus-NAT dual-key rate limiting, gender eligibility checks, and scoped revision/ETag formatting.
+- **Shared Helpers (`src/utils/serverHelpers.ts`)**: Centralizes D1 parameter chunking (`<= 85` bound params per query), campus-NAT dual-key rate limiting, gender eligibility checks, notification template enforcement, push subscription URL validation, and scoped revision/ETag formatting.
 
 ---
 
@@ -70,9 +71,9 @@ Navigation is matched to each role's actual number of views rather than using on
 
 ## Fresh Database Schema
 
-All legacy patch migrations have been removed. The entire database lives in a **single fresh 15-table schema** (`schema.sql`) plus one minimal bootstrap seed (`d1-seed.sql`):
+All legacy patch migrations have been removed. The entire database lives in a **single fresh 17-table schema** (`schema.sql`) plus one minimal bootstrap seed (`d1-seed.sql`):
 
-- **`schema.sql`** — Authoritative fresh DDL for all 15 tables, foreign keys, `CHECK` constraints, `UNIQUE` indexes, and seeded `sync_revisions` scopes (`public`, `students`, `tpo`).
+- **`schema.sql`** — Authoritative fresh DDL for all 17 tables, foreign keys, `CHECK` constraints, `UNIQUE` indexes, and seeded `sync_revisions` scopes (`public`, `students`, `tpo`).
 - **`d1-seed.sql`** — Clean placeholder template for creating the initial `Tpo_admin` account via `INSERT OR IGNORE` (copy to gitignored `d1-seed.local.sql` with a freshly generated salted PBKDF2 hash).
 
 ### Key Tables
@@ -92,6 +93,8 @@ All legacy patch migrations have been removed. The entire database lives in a **
 | `drive_archives` | Audit metadata for purged drives after ZIP export. |
 | `password_change_logs` | Security audit log for TPO password changes. |
 | `sync_revisions` | Scoped monotonic revision table (`scope_key`, `revision`, `updated_at`) for fine-grained cache invalidation. |
+| `student_notification_subscriptions` | Standalone PWA Web Push subscriptions enforcing **1 active device per student** (`student_roll_number` PK + unique `endpoint`). |
+| `notification_outbox` | Temporary transactional outbox written inside `db.batch()` for guaranteed push dispatch (`event_key` UNIQUE); rows are deleted after delivery (not a history log). |
 
 ---
 
@@ -105,7 +108,8 @@ A complete step-by-step guide covering the all-in-one fresh setup (**Frontend: C
 
 ## Security & Credential Lifecycle
 
-- **Password Hashing & Session Revocation**: Salted PBKDF2-SHA256 verification and HMAC-SHA256 JWT tokens bound to `users.token_version`. Changing the TPO password increments `token_version`, invalidating all active sessions immediately and logging the event in `password_change_logs`.
+- **Strict 24-Hour Persistent Cookie Sessions**: Authenticated sessions issue a non-sliding 24-hour (`86400s`) `HttpOnly; Secure; SameSite=None; Partitioned` cookie (`iron_session`) bound to `users.token_version`, paired with CSRF origin/header checks. Changing passwords, marking drives `COMPLETED`/`CANCELLED`, or deleting a drive archive revokes access immediately.
+- **Standalone PWA Push Privacy**: Push registration operates strictly inside the installed standalone PWA with zero student accounts and one active device per roll number (atomic UPSERT + `409 Conflict` cross-roll endpoint guard). Outbound push payloads use only fixed generic templates (`DRIVE_NEW`, `DRIVE_UPCOMING`, `ROUND_ADVANCED`, `SYSTEM_MAINTENANCE`) with zero student names, roll numbers, scores, or HR comments, and completed outbox rows are deleted automatically.
 - **Drive-Status Credential Control**: When a TPO updates a drive's status inside the full **Edit Drive** modal:
   - Marking a drive **`COMPLETED`** or **`CANCELLED`** atomically deactivates the drive's Coordinator and HR credentials (`is_active = 0`) and bumps `token_version`, immediately terminating active sessions on their next request and returning a status-specific login error.
   - Returning a drive to **`UPCOMING`** or **`ONGOING`** reactivates those credentials (`is_active = 1`) so staff can log back in.
@@ -155,7 +159,8 @@ All verified suites and build checks pass cleanly:
 | **D1 Safety & Capacity** | Chunked parameterized `IN` queries (`<= 85` params), atomic SQL batch capacity guard, and campus NAT dual-key rate limiting | **PASS** |
 | **Compression & Parity** | Gzip compression active on Express `/api` JSON > 1 KB; identical API contract across Cloudflare Pages Functions and Express | **PASS** |
 | **Role-Tailored Navigation** | Collapsible desktop sidebar + mobile 4-tab bar & More drawer for TPO; compact single-bar inline switcher for Landing, Coordinator, and HR | **PASS** |
-| **Database Schema** | Single clean 15-table fresh schema (`schema.sql`) and minimal `d1-seed.sql` bootstrap with zero migrations folder | **PASS** |
+| **Standalone PWA & Push** | Installable manifest, `public/sw.js` (strict `/api/*` bypass), mobile card layouts for all TPO views (`Placed Students`, `Data Retention`, `Dashboard`, `Drives`, `Students`), `IRON_NOTIFY` RFC 8291 Web Push Worker + Queue + DLQ | **PASS** |
+| **Database Schema** | Single clean 17-table fresh schema (`schema.sql`) and minimal `d1-seed.sql` bootstrap with zero migrations folder | **PASS** |
 
 ---
 
@@ -177,39 +182,50 @@ See [`DESIGN.md`](./DESIGN.md) for full derived tokens and contrast guidelines, 
 ```
 .
 ├── functions/api/[[route]].ts     # Cloudflare Workers backend (Pages Functions + D1 API)
+├── public/
+│   ├── icons/                     # Standalone PWA icons (192, 512, maskable-512)
+│   ├── manifest.webmanifest       # Standalone PWA Web App Manifest
+│   └── sw.js                      # App-shell cache & Web Push service worker (no /api caching)
+├── workers/iron-notify/
+│   ├── index.ts                   # Private push Worker (Service Binding, Queue consumer, cron)
+│   ├── webpush.ts                 # Native Web Crypto RFC 8291 + ES256 VAPID signer
+│   ├── tsconfig.json              # Isolated Worker TS config
+│   └── wrangler.example.toml      # Worker Queue, D1 & Cron template (copy to wrangler.toml)
 ├── scripts/
 │   └── test-concurrency.ts        # Concurrency & high-load simulation script
 ├── src/
 │   ├── components/
 │   │   ├── auth/                  # LoginModal
-│   │   ├── common/                # Modal, ConfirmDialog, StatusBadge
+│   │   ├── common/                # Modal, ConfirmDialog, StatusBadge, PWAInstallButton, OfflineIndicator
 │   │   ├── coordinator/           # CoordinatorView (batches & assignments)
 │   │   ├── hr/                    # HrEvaluationView (scoring & batch freeze)
 │   │   ├── layout/                # Floating Header & collapsible TpoSidebar
-│   │   ├── public/                # PublicHome, DriveCard, Apply & Details modals, AboutIron
+│   │   ├── public/                # PublicHome, NotificationRegistrationCard, DriveCard, Modals, AboutIron
 │   │   ├── reactbits/             # Motion primitives (reduced-motion aware)
 │   │   └── tpo/                   # Dashboard, Drives, Students, Placements, Analytics, Expiry, Security
+│   ├── hooks/                     # usePWAInstall, useOnlineStatus
 │   ├── server/
 │   │   ├── crypto.ts              # PBKDF2 hashing & HMAC-SHA256 JWT utilities
 │   │   ├── db.ts                  # Local node:sqlite WAL bootstrap & PRAGMAs
 │   │   └── routes.ts              # Express REST API (parity with Edge Functions)
 │   ├── services/
-│   │   ├── api.ts                 # Typed HTTP client with dedup & Retry-After
+│   │   ├── api.ts                 # Typed HTTP client with dedup, 24h cookies & notifications API
 │   │   ├── excelExport.ts         # NAAC/NIRF Excel export generator
 │   │   └── storage.ts             # Scoped revision sync engine & client store
 │   ├── types/                     # Domain TypeScript interfaces
 │   ├── utils/
 │   │   ├── csv.ts                 # RFC 4180 CSV parser & spreadsheet normalizer
 │   │   ├── date.ts                # Asia/Kolkata IST utilities
-│   │   └── serverHelpers.ts       # Shared chunking, rate limiting, gender & revision helpers
-│   ├── App.tsx                    # Role shell, sidebar toggle & adaptive sync scheduler
+│   │   ├── pwa.ts                 # Standalone mode & Web Push capability helpers
+│   │   └── serverHelpers.ts       # Chunking, rate limiting, gender, templates & push validation
+│   ├── App.tsx                    # Role shell, 24h session guard & adaptive sync scheduler
 │   ├── index.css                  # Tailwind v4 theme & 4-color CSS variables
-│   └── main.tsx                   # React 19 entrypoint
-├── CLOUDFLARE_DEPLOY.md           # Step-by-step Cloudflare Pages + D1 deployment guide
+│   └── main.tsx                   # React 19 entrypoint & service worker registration
+├── CLOUDFLARE_DEPLOY.md           # Step-by-step Pages + D1 + IRON_NOTIFY + GitHub auto-deploy guide
 ├── d1-seed.sql                    # Bootstrap TPO seed template (no committed hashes)
-├── schema.sql                     # Authoritative fresh 15-table relational schema
+├── schema.sql                     # Authoritative fresh 17-table relational schema
 ├── server.ts                      # Express server entrypoint with gzip middleware
-├── wrangler.example.toml          # Cloudflare Pages & D1 template (copy to gitignored wrangler.toml)
+├── wrangler.example.toml          # Cloudflare Pages, D1 & Service Binding template
 ├── PRODUCT.md                     # Roles, workflows & governance rules
 ├── DESIGN.md                      # 4-color palette & UI system tokens
 └── README.md                      # Project documentation

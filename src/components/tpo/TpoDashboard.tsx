@@ -64,7 +64,7 @@ export const TpoDashboard: React.FC<TpoDashboardProps> = ({
           <button
             type="button"
             onClick={onCreateDrive}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-[#395144] hover:bg-[#4E6C50] rounded transition-colors"
+            className="inline-flex min-h-10 items-center justify-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-[#395144] hover:bg-[#4E6C50] rounded-lg transition-colors w-full sm:w-auto"
           >
             <Plus className="w-4 h-4" />
             <span>Create Drive</span>
@@ -73,7 +73,7 @@ export const TpoDashboard: React.FC<TpoDashboardProps> = ({
       </div>
 
       {/* Metric Cards (Anti-slop: High contrast, tabular-nums, single elevation) */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
         <div className="p-4 bg-white border border-[#DDE3DA] rounded-lg">
           <div className="flex items-center justify-between text-[#525E54] text-xs mb-1">
             <span>Student Master DB</span>

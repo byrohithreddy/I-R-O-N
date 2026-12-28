@@ -9,5 +9,18 @@ binding = "DB"
 database_name = "iron-db"
 database_id = "<YOUR_D1_DATABASE_ID>"
 
+# Private Service Binding to the dedicated IRON_NOTIFY Web Push Worker
+[[services]]
+binding = "IRON_NOTIFY"
+service = "iron-notify"
+
+# Optional direct queue producer reference (dispatch goes through IRON_NOTIFY)
+[[queues.producers]]
+binding = "NOTIFICATIONS_QUEUE"
+queue = "iron-notifications"
+
 [vars]
 APP_NAME = "IRON"
+# Public VAPID key is safe to store here; NEVER place VAPID_PRIVATE_KEY or JWT_SECRET in this file.
+VAPID_PUBLIC_KEY = ""
+

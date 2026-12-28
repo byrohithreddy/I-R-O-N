@@ -17,6 +17,7 @@ import {
   Users,
 } from 'lucide-react';
 import iconSrc from '../../icon.svg';
+import { PWAInstallButton } from '../common/PWAInstallButton';
 
 interface HeaderProps {
   currentUser: User | null;
@@ -227,8 +228,9 @@ export const Header: React.FC<HeaderProps> = ({
             )}
           </div>
 
-          {/* Right: Session Info & Primary Action */}
+          {/* Right: Install CTA, Session Info & Primary Action */}
           <div className="flex items-center gap-2 shrink-0">
+            <PWAInstallButton compact />
             {currentUser && roleMeta && RoleIcon ? (
               <>
                 <div className="hidden items-center gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-page)] px-3 py-1.5 sm:flex">

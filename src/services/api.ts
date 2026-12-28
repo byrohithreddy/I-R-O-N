@@ -458,4 +458,49 @@ export const api = {
       return request<{ logs: Array<{ id: string; user_id: string; username: string; ip_address: string; user_agent: string; status: string; created_at: string }> }>('/security/logs');
     },
   },
+
+  // Standalone PWA Push Notifications (privacy-safe, zero student account)
+  notifications: {
+    async getConfig(): Promise<{ pushEnabled: boolean; vapidPublicKey: string | null }> {
+      return request<{ pushEnabled: boolean; vapidPublicKey: string | null }>('/notifications/config');
+    },
+
+    async lookup(rollNumber: string): Promise<{ rollNumber: string; fullName: string; branch: string }> {
+      return request<{ rollNumber: string; fullName: string; branch: string }>('/notifications/lookup', {
+        method: 'POST',
+        body: JSON.stringify({ rollNumber }),
+      });
+    },
+
+    async register(payload: {
+      rollNumber: string;
+      subscription: {
+        endpoint: string;
+        keys: { p256dh: string; auth: string };
+      };
+    }): Promise<{ success: boolean; rollNumber: string; replacedPreviousDevice?: boolean }> {
+      return request<{ success: boolean; rollNumber: string; replacedPreviousDevice?: boolean }>('/notifications/register', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    },
+
+    async unregister(endpoint: string): Promise<{ success: boolean }> {
+      return request<{ success: boolean }>('/notifications/unregister', {
+        method: 'POST',
+        body: JSON.stringify({ endpoint }),
+      });
+    },
+
+    async getStats(): Promise<{ activeSubscriptions: number; pendingOutbox: number }> {
+      return request<{ activeSubscriptions: number; pendingOutbox: number }>('/notifications/stats');
+    },
+
+    async sendMaintenance(): Promise<{ success: boolean; queued: boolean; eventId: string }> {
+      return request<{ success: boolean; queued: boolean; eventId: string }>('/notifications/maintenance', {
+        method: 'POST',
+      });
+    },
+  },
 };
+

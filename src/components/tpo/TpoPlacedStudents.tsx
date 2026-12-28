@@ -79,7 +79,7 @@ export const TpoPlacedStudents: React.FC<TpoPlacedStudentsProps> = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#DDE3DA] pb-4">
         <div>
@@ -88,55 +88,55 @@ export const TpoPlacedStudents: React.FC<TpoPlacedStudentsProps> = () => {
             Authoritative placement registry across all campus recruitment drives. Multiple offers per student supported.
           </p>
         </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
             onClick={handleExportExcel}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#395144] hover:bg-[#4E6C50] rounded transition-colors shadow-xs"
+            className="inline-flex min-h-10 items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-[#395144] hover:bg-[#4E6C50] rounded-lg transition-colors shadow-xs"
           >
-            <FileSpreadsheet className="w-3.5 h-3.5" />
-            <span>Export Placements Excel</span>
+            <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Export Excel</span>
           </button>
           <button
             type="button"
             onClick={handleExportCSV}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] hover:bg-[#F6F7F4] rounded transition-colors"
+            className="inline-flex min-h-10 items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] hover:bg-[#F6F7F4] rounded-lg transition-colors"
           >
-            <Download className="w-3.5 h-3.5 text-[#525E54]" />
-            <span>CSV</span>
+            <Download className="w-3.5 h-3.5 text-[#525E54] shrink-0" />
+            <span>Export CSV</span>
           </button>
         </div>
       </div>
 
       {/* Summary Stat Bar */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="p-4 bg-white border border-[#DDE3DA] rounded-lg">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+        <div className="p-3.5 sm:p-4 bg-white border border-[#DDE3DA] rounded-xl">
           <span className="text-[#525E54] text-xs block">Total Placements</span>
           <span className="text-2xl font-bold font-mono text-[#395144] tabular-nums">
             {placements.length}
           </span>
           <span className="text-[11px] text-[#525E54] block mt-0.5">Verified offers generated</span>
         </div>
-        <div className="p-4 bg-white border border-[#DDE3DA] rounded-lg">
-          <span className="text-[#525E54] text-xs block">Unique Students Placed</span>
+        <div className="p-3.5 sm:p-4 bg-white border border-[#DDE3DA] rounded-xl">
+          <span className="text-[#525E54] text-xs block">Unique Students</span>
           <span className="text-2xl font-bold font-mono text-[#395144] tabular-nums">
             {new Set(placements.map((p) => p.studentId)).size}
           </span>
-          <span className="text-[11px] text-[#525E54] block mt-0.5">Students with at least one offer</span>
+          <span className="text-[11px] text-[#525E54] block mt-0.5">At least one offer</span>
         </div>
-        <div className="p-4 bg-white border border-[#DDE3DA] rounded-lg">
-          <span className="text-[#525E54] text-xs block">Participating Companies</span>
+        <div className="col-span-2 sm:col-span-1 p-3.5 sm:p-4 bg-white border border-[#DDE3DA] rounded-xl">
+          <span className="text-[#525E54] text-xs block">Hiring Companies</span>
           <span className="text-2xl font-bold font-mono text-[#395144] tabular-nums">
             {uniqueCompanies.length}
           </span>
-          <span className="text-[11px] text-[#525E54] block mt-0.5">Hiring partner organizations</span>
+          <span className="text-[11px] text-[#525E54] block mt-0.5">Partner organizations</span>
         </div>
       </div>
 
       {/* Filter and Search Bar */}
-      <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
         <div className="relative w-full sm:w-80">
-          <span className="absolute inset-y-0 left-0 flex items-center pl-2.5 pointer-events-none text-[#6B776D]">
+          <span className="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-[#6B776D]">
             <Search className="w-3.5 h-3.5" />
           </span>
           <input
@@ -144,52 +144,82 @@ export const TpoPlacedStudents: React.FC<TpoPlacedStudentsProps> = () => {
             placeholder="Search candidate, roll no, company, role..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full pl-8 pr-3 py-1.5 text-xs border border-[#CBD4C7] rounded focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
+            className="w-full min-h-10 pl-8 pr-3 py-2 text-xs border border-[#CBD4C7] rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <div className="flex items-center gap-1.5">
-            <span className="text-[#525E54]">Company:</span>
-            <select
-              value={companyFilter}
-              onChange={(e) => setCompanyFilter(e.target.value)}
-              className="px-2.5 py-1 text-xs border border-[#CBD4C7] rounded bg-white focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
-            >
-              <option value="ALL">All Companies</option>
-              {uniqueCompanies.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-          </div>
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+          <select
+            aria-label="Filter by company"
+            value={companyFilter}
+            onChange={(e) => setCompanyFilter(e.target.value)}
+            className="min-h-10 px-2.5 py-2 text-xs border border-[#CBD4C7] rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
+          >
+            <option value="ALL">All Companies</option>
+            {uniqueCompanies.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
 
-          <div className="flex items-center gap-1.5">
-            <span className="text-[#525E54]">Branch:</span>
-            <select
-              value={branchFilter}
-              onChange={(e) => setBranchFilter(e.target.value)}
-              className="px-2.5 py-1 text-xs border border-[#CBD4C7] rounded bg-white focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
-            >
-              <option value="ALL">All Branches</option>
-              <option value="CSE">CSE</option>
-              <option value="CSE-DS">CSE-DS</option>
-              <option value="CSE AIML">CSE AIML</option>
-              <option value="CSE-CS">CSE-CS</option>
-              <option value="CSIT">CSIT</option>
-              <option value="ECE">ECE</option>
-              <option value="EEE">EEE</option>
-              <option value="MECH">MECH</option>
-              <option value="CIVIL">CIVIL</option>
-              <option value="AERO">AERO</option>
-              <option value="MBA">MBA</option>
-            </select>
-          </div>
+          <select
+            aria-label="Filter by branch"
+            value={branchFilter}
+            onChange={(e) => setBranchFilter(e.target.value)}
+            className="min-h-10 px-2.5 py-2 text-xs border border-[#CBD4C7] rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
+          >
+            <option value="ALL">All Branches</option>
+            <option value="CSE">CSE</option>
+            <option value="CSE-DS">CSE-DS</option>
+            <option value="CSE AIML">CSE AIML</option>
+            <option value="CSE-CS">CSE-CS</option>
+            <option value="CSIT">CSIT</option>
+            <option value="ECE">ECE</option>
+            <option value="EEE">EEE</option>
+            <option value="MECH">MECH</option>
+            <option value="CIVIL">CIVIL</option>
+            <option value="AERO">AERO</option>
+            <option value="MBA">MBA</option>
+          </select>
         </div>
       </div>
 
-      {/* Placements Table */}
-      <div className="border border-[#DDE3DA] bg-white rounded-lg overflow-x-auto">
-          <table className="w-full text-left text-xs min-w-[800px]">
+      {/* Mobile Stacked Card View */}
+      <div className="space-y-2.5 md:hidden">
+        {filteredRows.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[#CBD4C7] bg-white px-5 py-10 text-center text-xs text-[#6B776D]">
+            No placement records matched your filter.
+          </div>
+        ) : (
+          filteredRows.map((r) => (
+            <div key={r.id} className="rounded-xl border border-[#DDE3DA] bg-white p-3.5 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-semibold text-sm text-[#1F2B24] truncate">{r.name}</div>
+                  <div className="font-mono text-[11px] font-medium text-[#395144]">
+                    {r.rollNumber} · {r.branch}
+                  </div>
+                </div>
+                <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
+                  Placed
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#EEF1EC] text-xs">
+                <div className="min-w-0">
+                  <span className="font-semibold text-[#395144]">{r.companyName}</span>
+                  <span className="text-[#6B776D]"> · </span>
+                  <span className="text-[#3E4A40]">{r.jobRole}</span>
+                </div>
+                <span className="shrink-0 font-mono font-semibold text-[#1F2B24]">{r.package}</span>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Desktop Placements Table */}
+      <div className="hidden md:block border border-[#DDE3DA] bg-white rounded-xl overflow-x-auto">
+        <table className="w-full text-left text-xs min-w-[780px]">
           <thead className="bg-[#F6F7F4] border-b border-[#DDE3DA] text-[#525E54] font-semibold uppercase tracking-wider text-[11px]">
             <tr>
               <th className="py-2.5 px-3">Roll Number</th>
@@ -234,3 +264,4 @@ export const TpoPlacedStudents: React.FC<TpoPlacedStudentsProps> = () => {
     </div>
   );
 };
+

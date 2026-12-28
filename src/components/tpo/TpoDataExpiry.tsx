@@ -27,8 +27,11 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
   const [isGenerating, setIsGenerating] = useState<string | null>(null);
   const [deleteCandidate, setDeleteCandidate] = useState<Drive | null>(null);
   const [archiveSuccessMessage, setArchiveSuccessMessage] = useState<string | null>(null);
+  const [archiveErrorMessage, setArchiveErrorMessage] = useState<string | null>(null);
 
   const handleDownloadArchive = async (drive: Drive) => {
+    setArchiveErrorMessage(null);
+    setArchiveSuccessMessage(null);
     setIsGenerating(drive.id);
     try {
       const { zipBlob, fileName } = await ironStorage.generateDriveArchive(drive.id);
@@ -45,7 +48,7 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
         `Successfully generated and downloaded complete ZIP archive: ${fileName}. You may now safely confirm permanent deletion of this drive's temporary data.`
       );
     } catch (err: any) {
-      alert(`Archive generation failed: ${err.message}`);
+      setArchiveErrorMessage(`Archive generation failed: ${err.message}`);
     } finally {
       setIsGenerating(null);
     }
@@ -53,6 +56,7 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
 
   const handleConfirmDeletion = () => {
     if (!deleteCandidate) return;
+    setArchiveErrorMessage(null);
     try {
       ironStorage.confirmArchiveAndDeleteDrive(deleteCandidate.id);
       setDeleteCandidate(null);
@@ -61,16 +65,17 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
       );
       onRefresh();
     } catch (err: any) {
-      alert(`Deletion failed: ${err.message}`);
+      setDeleteCandidate(null);
+      setArchiveErrorMessage(`Deletion failed: ${err.message}`);
     }
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       {/* Top Header */}
       <div className="border-b border-[#DDE3DA] pb-4">
         <h1 className="text-xl font-bold tracking-tight text-[#395144]">
-          6-Month Data Retention & Archival
+          6-Month Data Retention &amp; Archival
         </h1>
         <p className="text-xs text-[#525E54] mt-1">
           Enforces IRON compliance rules: Temporary drive operational records expire 6 months after drive completion.
@@ -79,9 +84,9 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
       </div>
 
       {/* Policy Explanation Banner */}
-      <div className="p-4 bg-[#F6F7F4] border border-[#DDE3DA] rounded-lg text-xs space-y-1.5">
+      <div className="p-4 bg-[#F6F7F4] border border-[#DDE3DA] rounded-xl text-xs space-y-1.5">
         <div className="flex items-center gap-2 font-semibold text-[#395144]">
-          <ShieldCheck className="w-4 h-4 text-[#3E4A40]" />
+          <ShieldCheck className="w-4 h-4 text-[#3E4A40] shrink-0" />
           <span>Core IRON Data Separation Guarantee (Rule 4, 30, 31, 32)</span>
         </div>
         <p className="text-[#525E54] leading-relaxed">
@@ -91,19 +96,97 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
         </p>
       </div>
 
+      {archiveErrorMessage && (
+        <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs rounded-xl flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <span>{archiveErrorMessage}</span>
+        </div>
+      )}
+
       {archiveSuccessMessage && (
-        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded flex items-start gap-2">
+        <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl flex items-start gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
           <span>{archiveSuccessMessage}</span>
         </div>
       )}
 
-      {/* Retention Status Table */}
-      <div className="border border-[#DDE3DA] bg-white rounded-lg overflow-x-auto">
-          <table className="w-full text-left text-xs min-w-[800px]">
+      {/* Mobile Stacked Retention Cards */}
+      <div className="space-y-3 md:hidden">
+        {drives.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[#CBD4C7] bg-white px-5 py-10 text-center text-xs text-[#6B776D]">
+            No drives available for archival review.
+          </div>
+        ) : (
+          drives.map((d) => {
+            const diffDays = getCalendarDayDifference(getIstCalendarDate(), d.retentionExpiresAt.split('T')[0]);
+            const isExpired = diffDays <= 0;
+            const isWarning = diffDays > 0 && diffDays <= 30;
+            const isDownloaded = downloadedDrives.has(d.id);
+
+            return (
+              <div key={d.id} className="rounded-xl border border-[#DDE3DA] bg-white p-3.5 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm text-[#395144] truncate">{d.companyName}</div>
+                    <div className="text-[11px] text-[#525E54] truncate">{d.jobRole} · {d.package}</div>
+                  </div>
+                  {isDownloaded ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                      <CheckCircle2 className="w-3 h-3" />
+                      Downloaded
+                    </span>
+                  ) : (
+                    <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[#525E54] bg-[#EEF1EC] px-2 py-0.5 rounded border border-[#DDE3DA]">
+                      <Clock className="w-3 h-3 text-[#6B776D]" />
+                      Pending
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#F6F7F4] p-2.5 text-[11px]">
+                  <div>
+                    <span className="block text-[#6B776D]">Drive Date</span>
+                    <span className="font-mono font-medium text-[#1F2B24]">{d.driveDate}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[#6B776D]">Expiry</span>
+                    <span className={`font-mono font-semibold ${isExpired ? 'text-rose-700' : isWarning ? 'text-[#765B30]' : 'text-[#1F2B24]'}`}>
+                      {isExpired ? 'Expired' : `${diffDays} days`}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={isGenerating === d.id}
+                    onClick={() => handleDownloadArchive(d)}
+                    className="inline-flex min-h-10 items-center justify-center gap-1.5 px-3 text-xs font-medium text-[#1F2B24] bg-white border border-[#CBD4C7] hover:bg-[#F6F7F4] rounded-lg transition-colors"
+                  >
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                    <span>{isGenerating === d.id ? 'Archiving...' : 'Download ZIP'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDeleteCandidate(d)}
+                    className="inline-flex min-h-10 items-center justify-center gap-1.5 px-3 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors"
+                  >
+                    <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Delete Drive</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* Desktop Retention Status Table */}
+      <div className="hidden md:block border border-[#DDE3DA] bg-white rounded-xl overflow-x-auto">
+        <table className="w-full text-left text-xs min-w-[780px]">
           <thead className="bg-[#F6F7F4] border-b border-[#DDE3DA] text-[#525E54] font-semibold uppercase tracking-wider text-[11px]">
             <tr>
-              <th className="py-2.5 px-4">Drive & Company</th>
+              <th className="py-2.5 px-4">Drive &amp; Company</th>
               <th className="py-2.5 px-3">Drive Date</th>
               <th className="py-2.5 px-3">Retention Expiry</th>
               <th className="py-2.5 px-3">Days Remaining</th>
@@ -148,12 +231,12 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
                       </span>
                     )}
                   </td>
-                  <td className="py-3 px-3 text-right space-x-2">
+                  <td className="py-3 px-3 text-right space-x-2 whitespace-nowrap">
                     <button
                       type="button"
                       disabled={isGenerating === d.id}
                       onClick={() => handleDownloadArchive(d)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#1F2B24] bg-white border border-[#CBD4C7] hover:bg-[#F6F7F4] rounded transition-colors"
+                      className="inline-flex min-h-9 items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#1F2B24] bg-white border border-[#CBD4C7] hover:bg-[#F6F7F4] rounded-lg transition-colors"
                       title="Download complete ZIP archive"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -163,7 +246,7 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
                     <button
                       type="button"
                       onClick={() => setDeleteCandidate(d)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded transition-colors"
+                      className="inline-flex min-h-9 items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors"
                       title="Delete temporary drive records"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -191,3 +274,4 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
     </div>
   );
 };
+

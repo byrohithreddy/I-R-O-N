@@ -17,6 +17,8 @@ import {
   normalizeGender,
   normalizeEligibleGender,
   isGenderEligible,
+  NOTIFICATION_TEMPLATES,
+  validatePushSubscriptionInput,
 } from '../../src/utils/serverHelpers';
 
 interface D1Result<T = any> {
@@ -50,6 +52,9 @@ type PagesFunction<Env = any> = (context: {
 interface Env {
   DB: D1Database;
   JWT_SECRET?: string;
+  VAPID_PUBLIC_KEY?: string;
+  IRON_NOTIFY?: { fetch: (input: RequestInfo | URL, init?: RequestInit) => Promise<Response> };
+  NOTIFICATIONS_QUEUE?: { send: (message: unknown) => Promise<void> };
 }
 
 // Crypto Helpers using Web Crypto API
@@ -85,6 +90,31 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
   const SESSION_COOKIE_NAME = 'iron_session';
   const SESSION_TTL_SECONDS = 86400; // Strict 24-hour login session
+
+  const dispatchNotificationEvents = (eventIds: string[]) => {
+    const uniqueIds = Array.from(new Set(eventIds.filter(Boolean)));
+    if (uniqueIds.length === 0) return;
+    if (!env.IRON_NOTIFY && !env.NOTIFICATIONS_QUEUE) return;
+
+    const work = Promise.allSettled(
+      uniqueIds.map(async (eventId) => {
+        try {
+          if (env.IRON_NOTIFY) {
+            await env.IRON_NOTIFY.fetch('https://iron-notify.internal/internal/dispatch', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ eventId }),
+            });
+          } else if (env.NOTIFICATIONS_QUEUE) {
+            await env.NOTIFICATIONS_QUEUE.send({ eventId });
+          }
+        } catch {
+          // Failure-isolated: rows remain PENDING in notification_outbox for scheduled recovery
+        }
+      })
+    );
+    context.waitUntil(work);
+  };
 
   const requestOrigin = request.headers.get('Origin');
   const isSameOrigin = Boolean(requestOrigin && requestOrigin === url.origin);
@@ -1114,10 +1144,29 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         );
       }
 
+      const createdOutboxIds: string[] = [];
+      if (driveStatus !== 'DRAFT') {
+        const outboxId = `ntf_dn_${driveId}`;
+        createdOutboxIds.push(outboxId);
+        driveStatements.push(
+          env.DB.prepare(
+            `INSERT OR IGNORE INTO notification_outbox
+             (id, event_key, student_roll_number, notification_type, title, message, status, attempts, created_at, updated_at)
+             VALUES (?, ?, NULL, 'DRIVE_NEW', ?, ?, 'PENDING', 0, datetime('now'), datetime('now'))`
+          ).bind(
+            outboxId,
+            `drive_new:${driveId}`,
+            NOTIFICATION_TEMPLATES.DRIVE_NEW.title,
+            NOTIFICATION_TEMPLATES.DRIVE_NEW.message
+          )
+        );
+      }
+
       driveStatements.push(
         ...bumpScopeStatements([SCOPE_TPO, driveScope(driveId), driveStatus !== 'DRAFT' ? SCOPE_PUBLIC : null])
       );
       await env.DB.batch(driveStatements);
+      dispatchNotificationEvents(createdOutboxIds);
 
       return jsonResponse({
         id: driveId,
@@ -1294,11 +1343,30 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         );
       }
 
+      const publishedOutboxIds: string[] = [];
+      if (existingDrive.status === 'DRAFT' && status !== 'DRAFT' && status !== 'CANCELLED' && status !== 'COMPLETED') {
+        const outboxId = `ntf_dn_${driveId}`;
+        publishedOutboxIds.push(outboxId);
+        updateStatements.push(
+          env.DB.prepare(
+            `INSERT OR IGNORE INTO notification_outbox
+             (id, event_key, student_roll_number, notification_type, title, message, status, attempts, created_at, updated_at)
+             VALUES (?, ?, NULL, 'DRIVE_NEW', ?, ?, 'PENDING', 0, datetime('now'), datetime('now'))`
+          ).bind(
+            outboxId,
+            `drive_new:${driveId}`,
+            NOTIFICATION_TEMPLATES.DRIVE_NEW.title,
+            NOTIFICATION_TEMPLATES.DRIVE_NEW.message
+          )
+        );
+      }
+
       const touchesPublic = status !== 'DRAFT' || existingDrive.status !== 'DRAFT';
       updateStatements.push(
         ...bumpScopeStatements([SCOPE_TPO, driveScope(driveId), touchesPublic ? SCOPE_PUBLIC : null])
       );
       await env.DB.batch(updateStatements);
+      dispatchNotificationEvents(publishedOutboxIds);
 
       return jsonResponse({
         id: driveId,
@@ -2427,9 +2495,16 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         }
       }
 
+      // Fetch previous finalized results for this round so ROUND_ADVANCED fires ONLY on genuine transitions to SELECTED
+      const { results: existingRoundResults } = await env.DB
+        .prepare('SELECT student_id, result FROM round_results WHERE round_id = ?')
+        .bind(batch.round_id)
+        .all<any>();
+      const prevResultMap = new Map((existingRoundResults || []).map((r: any) => [r.student_id, String(r.result || '')]));
+
       // Parameterized chunked student lookup (eliminates string interpolation & respects D1 100-param limit)
-      let studentMap = new Map<string, any>();
-      if (isFinal && batchStudents.length > 0) {
+      const studentMap = new Map<string, any>();
+      if (batchStudents.length > 0) {
         const studentIds = batchStudents.map((b: any) => b.student_id);
         for (const idChunk of chunkArray(studentIds)) {
           const placeholders = idChunk.map(() => '?').join(',');
@@ -2451,6 +2526,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       let placedCount = 0;
 
       const atomicBatchStatements: any[] = [];
+      const roundAdvancedOutboxIds: string[] = [];
 
       for (const bs of batchStudents) {
         const studentId = bs.student_id;
@@ -2492,6 +2568,29 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         );
 
         if (action === 'SELECT' || (action === 'HOLD' && !isFinal)) {
+          if (action === 'SELECT' && prevResultMap.get(studentId) !== 'SELECTED') {
+            const studentForNotify = studentMap.get(studentId);
+            if (studentForNotify?.roll_number) {
+              const targetKey = isFinal ? 'final' : (nextRound?.id || batch.round_id);
+              const eventKey = `round_adv:${batch.drive_id}:${targetKey}:${studentId}`;
+              const outboxId = `ntf_ra_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+              roundAdvancedOutboxIds.push(outboxId);
+              atomicBatchStatements.push(
+                env.DB.prepare(
+                  `INSERT OR IGNORE INTO notification_outbox
+                   (id, event_key, student_roll_number, notification_type, title, message, status, attempts, created_at, updated_at)
+                   VALUES (?, ?, ?, 'ROUND_ADVANCED', ?, ?, 'PENDING', 0, datetime('now'), datetime('now'))`
+                ).bind(
+                  outboxId,
+                  eventKey,
+                  String(studentForNotify.roll_number).toUpperCase(),
+                  NOTIFICATION_TEMPLATES.ROUND_ADVANCED.title,
+                  NOTIFICATION_TEMPLATES.ROUND_ADVANCED.message
+                )
+              );
+            }
+          }
+
           if (!isFinal && nextRound) {
             const appId = appMap.get(studentId) || null;
             const candId = `cand_${nextRound.id}_${studentId}`;
@@ -2554,6 +2653,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
 
       // Execute entire submission atomically
       await env.DB.batch(atomicBatchStatements);
+      dispatchNotificationEvents(roundAdvancedOutboxIds);
 
       return jsonResponse({
         success: true,
@@ -2592,6 +2692,181 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         finalizedBy: rr.finalized_by,
       }));
       return jsonResponse(mapped);
+    }
+
+    // 13. Standalone PWA Push Notifications (privacy-safe, zero student account)
+    if (path === '/api/notifications/config' && method === 'GET') {
+      const publicKey = String(env.VAPID_PUBLIC_KEY || '').trim();
+      return jsonResponse(
+        {
+          pushEnabled: Boolean(publicKey),
+          vapidPublicKey: publicKey || null,
+        },
+        200,
+        { 'Cache-Control': 'public, max-age=300' }
+      );
+    }
+
+    if (path === '/api/notifications/lookup' && method === 'POST') {
+      const body = (await request.json().catch(() => ({}))) as any;
+      const cleanRoll = String(body.rollNumber || '').trim().toUpperCase();
+      if (!cleanRoll || cleanRoll.length > 32) {
+        return jsonResponse({ error: 'Valid roll number is required.' }, 400);
+      }
+
+      const clientIp = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon';
+      const limitCheck = checkCampusLookupRateLimit(clientIp, cleanRoll);
+      if (!limitCheck.allowed) {
+        return jsonResponse(
+          { error: limitCheck.reason || 'Too many lookup requests. Please wait.' },
+          429,
+          limitCheck.retryAfterSec ? { 'Retry-After': String(limitCheck.retryAfterSec) } : {}
+        );
+      }
+
+      const student = await env.DB.prepare(
+        'SELECT roll_number, full_name, branch FROM students WHERE UPPER(roll_number) = ?'
+      ).bind(cleanRoll).first<any>();
+
+      if (!student) {
+        return jsonResponse({ error: 'Roll number not found in Student Master DB.' }, 404);
+      }
+
+      return jsonResponse({
+        rollNumber: String(student.roll_number).toUpperCase(),
+        fullName: student.full_name,
+        branch: student.branch,
+      });
+    }
+
+    if (path === '/api/notifications/register' && method === 'POST') {
+      const body = (await request.json().catch(() => ({}))) as any;
+      const cleanRoll = String(body.rollNumber || '').trim().toUpperCase();
+      if (!cleanRoll || cleanRoll.length > 32) {
+        return jsonResponse({ error: 'Valid roll number is required.' }, 400);
+      }
+
+      const clientIp = request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anon';
+      const limitCheck = checkCampusLookupRateLimit(clientIp, cleanRoll);
+      if (!limitCheck.allowed) {
+        return jsonResponse(
+          { error: limitCheck.reason || 'Too many requests. Please wait.' },
+          429,
+          limitCheck.retryAfterSec ? { 'Retry-After': String(limitCheck.retryAfterSec) } : {}
+        );
+      }
+
+      const validated = validatePushSubscriptionInput(body.subscription);
+      if (validated.ok === false) {
+        return jsonResponse({ error: validated.error }, 400);
+      }
+      const { endpoint, p256dh, auth: authKey } = validated.subscription;
+
+      const student = await env.DB.prepare(
+        'SELECT roll_number FROM students WHERE UPPER(roll_number) = ?'
+      ).bind(cleanRoll).first<any>();
+      if (!student) {
+        return jsonResponse({ error: 'Roll number not found in Student Master DB.' }, 404);
+      }
+      const canonicalRoll = String(student.roll_number).toUpperCase();
+
+      const existingEndpointOwner = await env.DB.prepare(
+        'SELECT student_roll_number FROM student_notification_subscriptions WHERE endpoint = ?'
+      ).bind(endpoint).first<any>();
+      if (existingEndpointOwner && String(existingEndpointOwner.student_roll_number).toUpperCase() !== canonicalRoll) {
+        return jsonResponse(
+          { error: 'This device is already registered under a different roll number. Disable alerts on this device first before registering another roll number.' },
+          409
+        );
+      }
+
+      const existingRoll = await env.DB.prepare(
+        'SELECT endpoint FROM student_notification_subscriptions WHERE student_roll_number = ?'
+      ).bind(canonicalRoll).first<any>();
+      const replacedPreviousDevice = Boolean(existingRoll && existingRoll.endpoint !== endpoint);
+
+      try {
+        await env.DB.prepare(
+          `INSERT INTO student_notification_subscriptions
+           (student_roll_number, endpoint, p256dh, auth, created_at, updated_at, is_active)
+           VALUES (?, ?, ?, ?, datetime('now'), datetime('now'), 1)
+           ON CONFLICT(student_roll_number) DO UPDATE SET
+             endpoint = excluded.endpoint,
+             p256dh = excluded.p256dh,
+             auth = excluded.auth,
+             updated_at = datetime('now'),
+             is_active = 1`
+        ).bind(canonicalRoll, endpoint, p256dh, authKey).run();
+      } catch (dbErr: any) {
+        if (String(dbErr?.message || '').toUpperCase().includes('UNIQUE')) {
+          return jsonResponse(
+            { error: 'This device endpoint is already linked to another roll number.' },
+            409
+          );
+        }
+        throw dbErr;
+      }
+
+      return jsonResponse({
+        success: true,
+        rollNumber: canonicalRoll,
+        replacedPreviousDevice,
+      });
+    }
+
+    if (path === '/api/notifications/unregister' && method === 'POST') {
+      const body = (await request.json().catch(() => ({}))) as any;
+      const endpoint = String(body.endpoint || '').trim();
+      if (!endpoint || endpoint.length > 2048) {
+        return jsonResponse({ error: 'Valid endpoint is required.' }, 400);
+      }
+      await env.DB.prepare(
+        'DELETE FROM student_notification_subscriptions WHERE endpoint = ?'
+      ).bind(endpoint).run();
+      return jsonResponse({ success: true });
+    }
+
+    if (path === '/api/notifications/stats' && method === 'GET') {
+      const auth = await requireAuth(['TPO']);
+      if (auth.error) return auth.error;
+
+      const [subCountRow, outboxCountRow] = await Promise.all([
+        env.DB.prepare('SELECT COUNT(*) as cnt FROM student_notification_subscriptions WHERE is_active = 1').first<any>(),
+        env.DB.prepare("SELECT COUNT(*) as cnt FROM notification_outbox WHERE status IN ('PENDING', 'QUEUED', 'PROCESSING')").first<any>(),
+      ]);
+
+      return jsonResponse({
+        activeSubscriptions: Number(subCountRow?.cnt || 0),
+        pendingOutbox: Number(outboxCountRow?.cnt || 0),
+      });
+    }
+
+    if (path === '/api/notifications/maintenance' && method === 'POST') {
+      const auth = await requireAuth(['TPO']);
+      if (auth.error) return auth.error;
+
+      const minuteBucket = Math.floor(Date.now() / 60000);
+      const eventKey = `sys_maint:${minuteBucket}`;
+      const eventId = `ntf_sm_${minuteBucket}`;
+
+      await env.DB.prepare(
+        `INSERT OR IGNORE INTO notification_outbox
+         (id, event_key, student_roll_number, notification_type, title, message, status, attempts, created_at, updated_at)
+         VALUES (?, ?, NULL, 'SYSTEM_MAINTENANCE', ?, ?, 'PENDING', 0, datetime('now'), datetime('now'))`
+      ).bind(
+        eventId,
+        eventKey,
+        NOTIFICATION_TEMPLATES.SYSTEM_MAINTENANCE.title,
+        NOTIFICATION_TEMPLATES.SYSTEM_MAINTENANCE.message
+      ).run();
+
+      dispatchNotificationEvents([eventId]);
+
+      return jsonResponse({
+        success: true,
+        queued: Boolean(env.IRON_NOTIFY || env.NOTIFICATIONS_QUEUE),
+        eventId,
+      });
     }
 
     return jsonResponse({ error: `Not found: ${path}` }, 404);

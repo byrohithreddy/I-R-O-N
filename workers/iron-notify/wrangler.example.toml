@@ -1,0 +1,32 @@
+name = "iron-notify"
+main = "index.ts"
+compatibility_date = "2026-09-01"
+# Private worker: reachable ONLY via Pages Service Binding, Queues, and Cron Triggers
+workers_dev = false
+
+# Shared D1 Database Binding (fill database_id before deploying; do not commit real IDs if private)
+[[d1_databases]]
+binding = "DB"
+database_name = "iron-db"
+database_id = "<YOUR_D1_DATABASE_ID>"
+
+# Queue Producer & Consumer with Dead-Letter Queue
+[[queues.producers]]
+binding = "NOTIFICATIONS_QUEUE"
+queue = "iron-notifications"
+
+[[queues.consumers]]
+queue = "iron-notifications"
+max_batch_size = 10
+max_retries = 5
+dead_letter_queue = "iron-notifications-dlq"
+
+# Recovery & Upcoming Drive Reminder Cron (every 5 minutes)
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+# Store VAPID_PUBLIC_KEY and VAPID_SUBJECT via vars or dashboard.
+# Store VAPID_PRIVATE_KEY ONLY using: npx wrangler secret put VAPID_PRIVATE_KEY
+VAPID_PUBLIC_KEY = ""
+VAPID_SUBJECT = "mailto:tpo@example.edu"

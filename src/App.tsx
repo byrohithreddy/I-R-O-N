@@ -18,6 +18,7 @@ import { TpoDataExpiry } from './components/tpo/TpoDataExpiry';
 import { TpoSecurity } from './components/tpo/TpoSecurity';
 import { CoordinatorView } from './components/coordinator/CoordinatorView';
 import { HrEvaluationView } from './components/hr/HrEvaluationView';
+import { OfflineIndicator } from './components/common/OfflineIndicator';
 
 const FOCUS_SYNC_MIN_INTERVAL_MS = 15_000;
 
@@ -376,6 +377,9 @@ export default function App() {
         sessionNotice={sessionNotice}
         onClearNotice={() => setSessionNotice(null)}
       />
+
+      {/* Non-intrusive standalone PWA offline status banner */}
+      <OfflineIndicator />
     </div>
   );
 }

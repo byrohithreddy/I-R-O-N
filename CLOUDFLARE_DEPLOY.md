@@ -4,18 +4,20 @@ I.R.O.N. deploys cleanly in **one piece** with zero migration folders:
 
 | Layer | Service | Source |
 | --- | --- | --- |
-| **Frontend** | Cloudflare Pages | `dist/` (built by `npm run build`) |
-| **Backend** | Cloudflare Workers (Pages Functions) | `functions/api/[[route]].ts` |
-| **Database** | Cloudflare D1 (SQLite) | `schema.sql` + `d1-seed.sql` |
+| **Frontend (Standalone PWA)** | Cloudflare Pages | `dist/` (`public/manifest.webmanifest`, `public/sw.js`, `public/icons/*`) |
+| **Backend API** | Cloudflare Workers (Pages Functions) | `functions/api/[[route]].ts` |
+| **Database** | Cloudflare D1 (SQLite) | `schema.sql` (**17 tables**) + `d1-seed.sql` |
+| **Async Push Worker** | Private Cloudflare Worker (`IRON_NOTIFY`) | `workers/iron-notify/index.ts` (`workers_dev = false`) |
+| **Queue + DLQ** | Cloudflare Queues | `iron-notifications` + `iron-notifications-dlq` |
 
 ---
 
 ## Prerequisites
 
-- A [Cloudflare account](https://dash.cloudflare.com/) (free tier supported)
+- A [Cloudflare account](https://dash.cloudflare.com/) (free tier supported; Queues/Cron available on Workers Paid if required by your account plan)
 - **Node.js 20+** and **npm**
 - Dependencies installed (`npm install`)
-- Wrangler CLI authenticated (`wrangler` is already included in `devDependencies`)
+- Wrangler CLI authenticated (`wrangler` is included in `devDependencies`)
 
 ```bash
 npx wrangler login
@@ -24,39 +26,28 @@ npx wrangler whoami
 
 ---
 
-## 1. Create the D1 Database
+## 1. Create the D1 Database & Queues
 
 ```bash
 npx wrangler d1 create iron-db
+npx wrangler queues create iron-notifications
+npx wrangler queues create iron-notifications-dlq
 ```
 
-Copy `wrangler.example.toml` to `wrangler.toml` (**gitignored** so your real `database_id` is never committed), then paste the generated `database_id`:
+Copy the template config to a gitignored `wrangler.toml` and insert your D1 `database_id`:
 
 ```bash
 cp wrangler.example.toml wrangler.toml
+cp workers/iron-notify/wrangler.example.toml workers/iron-notify/wrangler.toml
 ```
 
-```toml
-name = "iron"
-compatibility_date = "2026-09-01"
-pages_build_output_dir = "dist"
-
-[[d1_databases]]
-binding = "DB"
-database_name = "iron-db"
-database_id = "<YOUR_D1_DATABASE_ID>"
-
-[vars]
-APP_NAME = "IRON"
-```
-
-> Keep the binding name strictly set to `DB` — the backend Worker (`functions/api/[[route]].ts`) reads `env.DB`.
+> Keep the D1 binding name strictly set to `DB`, the Service Binding to `IRON_NOTIFY`, and the queue binding to `NOTIFICATIONS_QUEUE`.
 
 ---
 
-## 2. Initialize D1 from the Single Fresh Schema
+## 2. Initialize D1 from the Single Fresh Schema (17 Tables)
 
-No migrations folder is used. Apply the single consolidated schema (`schema.sql`), generate a **unique salted PBKDF2-SHA256 hash** into a gitignored `d1-seed.local.sql` file, and seed your initial `Tpo_admin` account (**never** commit real passwords or hashes):
+No migrations folder is used. Apply `schema.sql` directly, generate a **unique salted PBKDF2-SHA256 hash** into gitignored `d1-seed.local.sql`, and seed `Tpo_admin` (**never** commit passwords or hashes):
 
 ```bash
 npx wrangler d1 execute iron-db --remote --file=./schema.sql
@@ -69,54 +60,88 @@ cp d1-seed.sql d1-seed.local.sql
 npx wrangler d1 execute iron-db --remote --file=./d1-seed.local.sql
 ```
 
-### Verify Tables & Sync Scopes
+### Verify All 17 Tables & Sync Scopes
 
 ```bash
 npx wrangler d1 execute iron-db --remote --command="SELECT name FROM sqlite_master WHERE type='table' ORDER BY name;"
 npx wrangler d1 execute iron-db --remote --command="SELECT scope_key, revision FROM sync_revisions ORDER BY scope_key;"
 ```
 
-Confirm all **15 tables** exist (`applications`, `batch_students`, `batches`, `drive_archives`, `drive_credentials`, `drives`, `evaluations`, `password_change_logs`, `placements`, `round_candidates`, `round_results`, `rounds`, `students`, `sync_revisions`, `users`) and `sync_revisions` contains `public`, `students`, and `tpo`.
+Confirm all **17 tables** exist (`applications`, `batch_students`, `batches`, `drive_archives`, `drive_credentials`, `drives`, `evaluations`, `notification_outbox`, `password_change_logs`, `placements`, `round_candidates`, `round_results`, `rounds`, `student_notification_subscriptions`, `students`, `sync_revisions`, `users`) and `sync_revisions` contains `public`, `students`, and `tpo`.
 
 ---
 
-## 3. Build Frontend & Verify Type Safety
+## 3. Generate VAPID Keys for Web Push Notifications
+
+Run this once locally with Node.js (zero extra packages needed). Store the output securely — **never commit `VAPID_PRIVATE_KEY` to GitHub**:
+
+```bash
+node -e "
+const c = require('crypto');
+const { publicKey, privateKey } = c.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+const pubJwk = publicKey.export({ format: 'jwk' });
+const privJwk = privateKey.export({ format: 'jwk' });
+const rawPub = Buffer.concat([
+  Buffer.from([0x04]),
+  Buffer.from(pubJwk.x, 'base64url'),
+  Buffer.from(pubJwk.y, 'base64url'),
+]);
+console.log('VAPID_PUBLIC_KEY=' + rawPub.toString('base64url'));
+console.log('VAPID_PRIVATE_KEY=' + privJwk.d);
+"
+```
+
+- `VAPID_PUBLIC_KEY` → non-secret; set in both Cloudflare Pages (`Settings → Variables and Secrets`) and `IRON_NOTIFY` (`[vars]` or Dashboard).
+- `VAPID_PRIVATE_KEY` → **SECRET**; set **only** on the `IRON_NOTIFY` Worker via `wrangler secret put VAPID_PRIVATE_KEY`.
+- `VAPID_SUBJECT` → contact URI such as `mailto:tpo@yourcollege.edu` on `IRON_NOTIFY`.
+
+---
+
+## 4. Deploy the Private `IRON_NOTIFY` Worker
+
+The notification Worker runs with `workers_dev = false` so it cannot be triggered from the public internet — only via Pages Service Binding, Cloudflare Queues, and its 5-minute scheduled recovery cron.
+
+```bash
+# Ensure workers/iron-notify/wrangler.toml has your D1 database_id, VAPID_PUBLIC_KEY, and VAPID_SUBJECT
+npx wrangler secret put VAPID_PRIVATE_KEY --config workers/iron-notify/wrangler.toml
+npx wrangler deploy --config workers/iron-notify/wrangler.toml
+```
+
+---
+
+## 5. Build & Deploy Frontend (Pages) + Backend API (Functions)
+
+Verify types and build the standalone PWA bundle:
 
 ```bash
 npm run lint
 npm run build
 ```
 
----
-
-## 4. Deploy Frontend (Pages) + Backend (Workers Functions) Together
-
-For a first-time deployment, create the Pages project:
+For first-time deployment:
 
 ```bash
 npx wrangler pages project create iron --production-branch=main
-```
-
-Deploy the compiled frontend (`dist/`) together with the backend Worker (`functions/api/[[route]].ts`) in one command:
-
-```bash
 npx wrangler pages deploy dist --project-name=iron
 ```
 
-Wrangler automatically deploys `functions/api/[[route]].ts` as Cloudflare Workers Functions mounted at `/api/*` and attaches your `DB` D1 binding from `wrangler.toml`.
-
----
-
-## 5. Set the Production `JWT_SECRET`
-
-Generate a strong random secret and store it as an encrypted secret (**never** commit secrets to `wrangler.toml`, `.env`, or `.dev.vars`):
+Set encrypted secrets and environment variables for the Pages project:
 
 ```bash
 openssl rand -hex 32
 npx wrangler pages secret put JWT_SECRET --project-name=iron
 ```
 
-Re-deploy once so the secret is active in production:
+In **Cloudflare Dashboard → Workers & Pages → `iron` → Settings**:
+1. **Bindings**:
+   - D1 Database: Variable name `DB` → `iron-db`
+   - Service Binding: Variable name `IRON_NOTIFY` → Service `iron-notify`
+   - Queue Producer: Variable name `NOTIFICATIONS_QUEUE` → `iron-notifications`
+2. **Variables and Secrets**:
+   - `JWT_SECRET` (Encrypted secret)
+   - `VAPID_PUBLIC_KEY` (Plaintext variable)
+
+Re-deploy once after binding changes so production picks them up:
 
 ```bash
 npx wrangler pages deploy dist --project-name=iron
@@ -124,24 +149,48 @@ npx wrangler pages deploy dist --project-name=iron
 
 ---
 
-## 6. Post-Deployment Checklist
+## 6. Linking GitHub to Cloudflare Pages (Auto-Deploy with Zero Secrets in Git)
 
-1. Open your deployed `https://iron.pages.dev` URL and confirm the landing page renders cleanly with no console errors.
-2. Check the backend Worker response and caching headers:
+**Yes — this is supported and recommended.** Your GitHub repository stays completely free of secrets (`JWT_SECRET`, `VAPID_PRIVATE_KEY`, `wrangler.toml`, `d1-seed.local.sql`, `.dev.vars`):
+
+1. Push your clean code to GitHub (confirm none of the gitignored secret files are tracked).
+2. Open **Cloudflare Dashboard → Workers & Pages → Create → Pages → Connect to Git**.
+   - If the `iron` project already exists via CLI, create a Git-connected Pages project (or connect Git inside project settings when available) pointing to your GitHub repo.
+3. Authorize Cloudflare for the selected repository and choose production branch `main`.
+4. Configure build settings:
+   - **Framework preset**: `Vite` (or `None`)
+   - **Build command**: `npm run build`
+   - **Build output directory**: `dist`
+5. In **Settings → Variables and Secrets** and **Settings → Bindings**, configure `JWT_SECRET`, `VAPID_PUBLIC_KEY`, `DB` (D1), `IRON_NOTIFY` (Service Binding), and `NOTIFICATIONS_QUEUE` (Queue Producer) inside Cloudflare — **never inside GitHub**.
+6. Every subsequent `git push origin main` automatically builds `dist/`, deploys `functions/api/[[route]].ts`, and keeps all production secrets safely inside Cloudflare.
+
+> Note: When `workers/iron-notify/` changes, deploy the private Worker via `npx wrangler deploy --config workers/iron-notify/wrangler.toml` (or connect a separate Cloudflare Workers Git Build rooted at `workers/iron-notify`).
+
+---
+
+## 7. Post-Deployment Verification Checklist
+
+1. Open `https://<YOUR_PAGES_DOMAIN>` and verify the standalone PWA manifest (`/manifest.webmanifest`) and service worker (`/sw.js`) register with no console errors.
+2. Verify `/api/drives` headers:
    ```bash
    curl -i https://<YOUR_PAGES_DOMAIN>/api/drives
    ```
    Expect `200 OK`, `ETag`, `X-Iron-Revisions`, and `Cache-Control: public, max-age=15, stale-while-revalidate=30`.
-3. Sign in via **Staff & HR login → TPO Admin** using the `Tpo_admin` account you seeded in `d1-seed.local.sql`.
-4. Immediately open **Security** in the TPO sidebar to verify audit logging and rotate credentials periodically.
-5. In **Student records**, test importing a CSV/Excel sheet (`ROLLNO`, `STUDENT NAME`, `BRANCH`, `EMAILID`, `PHONENO`, `GENDER`, `BACKLOGS`, `B.TECH CGPA`), and create a test drive with gender eligibility (`ALL`, `MALE`, or `FEMALE`).
-6. In the Cloudflare Dashboard under **Workers & Pages → iron → Settings → Bindings**, confirm `DB` is bound to `iron-db` for Production.
+3. Verify notification config endpoint:
+   ```bash
+   curl -i https://<YOUR_PAGES_DOMAIN>/api/notifications/config
+   ```
+   Expect `{"pushEnabled":true,"vapidPublicKey":"..."}` once `VAPID_PUBLIC_KEY` is configured.
+4. Install IRON as a standalone app on Android Chrome or iOS Safari (`Share → Add to Home Screen`), confirm the install button disappears inside standalone mode, and test roll-number notification registration.
+5. Sign in as `Tpo_admin` (persistent 24-hour `HttpOnly` cookie session), open **Security**, and confirm the **System Push Notifications** card displays active device count and can queue a fixed maintenance alert.
 
 ---
 
-## 7. Run the Full Cloudflare Stack Locally
+## 8. Run the Full Stack Locally
 
-For local Node/Express development, set `JWT_SECRET` and `TPO_INITIAL_PASSWORD` in your gitignored `.env` file (copied from `.env.example`).
+For local Node/Express development:
+- Copy `.env.example` → `.env` and fill `JWT_SECRET`, `TPO_INITIAL_PASSWORD`, and optional `VAPID_PUBLIC_KEY`.
+- Start with `npm run dev`.
 
 For local Cloudflare Pages + D1 emulation:
 
@@ -154,28 +203,17 @@ npx wrangler pages dev dist
 
 ---
 
-## 8. Updating the Deployment
-
-Whenever you change frontend or backend code:
-
-```bash
-npm run lint && npm run build
-npx wrangler pages deploy dist --project-name=iron
-```
-
----
-
 ## 9. Secrets & Git Hygiene
 
 Keep these files **out of Git** (all are pre-configured in `.gitignore`):
 
 - `.env`, `.env.*` (keep only `.env.example`), `.dev.vars`, `.dev.vars.*`
-- `wrangler.toml` (keep only `wrangler.example.toml` committed)
+- `wrangler.toml` (both root and `workers/iron-notify/wrangler.toml`; keep only `*.example.toml`)
 - `d1-seed.local.sql` (keep only the placeholder `d1-seed.sql` template committed)
 - `.data/`, `*.sqlite*`, `*.db`, `*.pem`, `*.key`, `*.p12`, `*.pfx`
-- `public/assets/aistudio/` (uploaded reference screenshots/docs)
+- `public/assets/aistudio/`
 
-Delete `d1-seed.local.sql` after seeding production, and rotate `JWT_SECRET` plus admin passwords if any credential was ever committed.
+Delete `d1-seed.local.sql` after seeding production, and rotate `JWT_SECRET`, `VAPID_PRIVATE_KEY`, and admin passwords immediately if any secret is ever exposed.
 
 ---
 
@@ -183,3 +221,4 @@ Delete `d1-seed.local.sql` after seeding production, and rotate `JWT_SECRET` plu
 
 **Copyright © 2026 Mushke Rohith Reddy. All Rights Reserved.**  
 Unauthorized deployment, copying, or redistribution of I.R.O.N. without written authorization is strictly prohibited. Contact: **rohith2005hyd@gmail.com**.
+

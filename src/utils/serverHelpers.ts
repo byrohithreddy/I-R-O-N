@@ -125,3 +125,93 @@ export function isGenderEligible(eligibleGenderRaw: unknown, studentGenderRaw: u
   return normalizeGender(studentGenderRaw) === required;
 }
 
+// ---------------------------------------------------------------------------
+// Push Notification Policy Helpers (Shared by Express & Cloudflare D1)
+// ---------------------------------------------------------------------------
+export type NotificationEventType =
+  | 'DRIVE_NEW'
+  | 'DRIVE_UPCOMING'
+  | 'ROUND_ADVANCED'
+  | 'SYSTEM_MAINTENANCE';
+
+export const ALLOWED_NOTIFICATION_TYPES: ReadonlySet<string> = new Set<NotificationEventType>([
+  'DRIVE_NEW',
+  'DRIVE_UPCOMING',
+  'ROUND_ADVANCED',
+  'SYSTEM_MAINTENANCE',
+]);
+
+export const NOTIFICATION_TEMPLATES: Record<NotificationEventType, { title: string; message: string }> = {
+  DRIVE_NEW: {
+    title: 'IRON Placement Update',
+    message: 'A new placement drive has been added to IRON.',
+  },
+  DRIVE_UPCOMING: {
+    title: 'IRON Placement Reminder',
+    message: 'An upcoming placement drive is approaching.',
+  },
+  ROUND_ADVANCED: {
+    title: 'IRON Recruitment Update',
+    message: 'Congratulations! You have been selected for the next round.',
+  },
+  SYSTEM_MAINTENANCE: {
+    title: 'IRON System Notice',
+    message: 'IRON is undergoing scheduled maintenance.',
+  },
+};
+
+export interface ValidatedPushSubscription {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
+function isPrivateOrLoopbackHost(hostname: string): boolean {
+  const h = hostname.toLowerCase();
+  if (h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '0.0.0.0' || h.endsWith('.local')) {
+    return true;
+  }
+  const ipv4Match = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const a = Number(ipv4Match[1]);
+    const b = Number(ipv4Match[2]);
+    if (a === 10 || a === 127 || (a === 169 && b === 254) || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function validatePushSubscriptionInput(
+  raw: unknown
+): { ok: true; subscription: ValidatedPushSubscription } | { ok: false; error: string } {
+  if (!raw || typeof raw !== 'object') {
+    return { ok: false, error: 'Push subscription object is required.' };
+  }
+  const sub = raw as any;
+  const endpoint = String(sub.endpoint || '').trim();
+  const p256dh = String(sub.keys?.p256dh || '').trim();
+  const auth = String(sub.keys?.auth || '').trim();
+
+  if (!endpoint || endpoint.length > 2048) {
+    return { ok: false, error: 'Invalid push subscription endpoint.' };
+  }
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(endpoint);
+  } catch {
+    return { ok: false, error: 'Push subscription endpoint must be a valid HTTPS URL.' };
+  }
+  if (parsedUrl.protocol !== 'https:' || isPrivateOrLoopbackHost(parsedUrl.hostname)) {
+    return { ok: false, error: 'Push subscription endpoint must be a public HTTPS push service URL.' };
+  }
+  if (!p256dh || p256dh.length < 40 || p256dh.length > 200) {
+    return { ok: false, error: 'Invalid push encryption key.' };
+  }
+  if (!auth || auth.length < 16 || auth.length > 100) {
+    return { ok: false, error: 'Invalid push authentication key.' };
+  }
+  return { ok: true, subscription: { endpoint, p256dh, auth } };
+}
+
+

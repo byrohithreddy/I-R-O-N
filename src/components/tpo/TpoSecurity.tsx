@@ -13,8 +13,10 @@ import {
   Info,
   Check,
   X,
+  Bell,
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 
 interface PasswordChangeLog {
   id: string;
@@ -45,6 +47,10 @@ export const TpoSecurity: React.FC<TpoSecurityProps> = ({ onLogout }) => {
 
   const [logs, setLogs] = useState<PasswordChangeLog[]>([]);
   const [isLoadingLogs, setIsLoadingLogs] = useState(false);
+  const [notifyStats, setNotifyStats] = useState<{ activeSubscriptions: number; pendingOutbox: number } | null>(null);
+  const [showMaintConfirm, setShowMaintConfirm] = useState(false);
+  const [isSendingMaint, setIsSendingMaint] = useState(false);
+  const [maintNotice, setMaintNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // Password complexity checks (Strict: At least 8 characters with letters, numbers, and symbols)
   const hasMinLength = newPassword.length >= 8;
@@ -86,8 +92,41 @@ export const TpoSecurity: React.FC<TpoSecurityProps> = ({ onLogout }) => {
     }
   };
 
+  const fetchNotifyStats = async () => {
+    try {
+      const stats = await api.notifications.getStats();
+      setNotifyStats(stats);
+    } catch {
+      // Non-blocking
+    }
+  };
+
+  const handleSendMaintenanceAlert = async () => {
+    setShowMaintConfirm(false);
+    setMaintNotice(null);
+    setIsSendingMaint(true);
+    try {
+      const res = await api.notifications.sendMaintenance();
+      setMaintNotice({
+        type: 'ok',
+        text: res.queued
+          ? 'Scheduled maintenance notification queued for all active standalone PWA devices.'
+          : 'Maintenance event recorded in outbox. Bind the IRON_NOTIFY worker to deliver Web Push alerts.',
+      });
+      await fetchNotifyStats();
+    } catch (err: any) {
+      setMaintNotice({
+        type: 'err',
+        text: err?.message || 'Unable to queue maintenance notification.',
+      });
+    } finally {
+      setIsSendingMaint(false);
+    }
+  };
+
   useEffect(() => {
     fetchLogs();
+    fetchNotifyStats();
   }, []);
 
   // Handle countdown on success
@@ -554,8 +593,84 @@ export const TpoSecurity: React.FC<TpoSecurityProps> = ({ onLogout }) => {
               </li>
             </ul>
           </div>
+
+          {/* System Maintenance Push Notifications Card */}
+          <div className="bg-white border border-[#DDE3DA] rounded-xl p-5 shadow-xs space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#395144]">
+                <Bell className="w-4 h-4 text-[#4E6C50]" />
+                <span>System Push Notifications</span>
+              </div>
+              <button
+                type="button"
+                onClick={fetchNotifyStats}
+                className="p-1.5 text-[#6B776D] hover:text-[#395144] hover:bg-[#EEF1EC] rounded-lg transition-colors"
+                title="Refresh subscription stats"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-[#525E54] leading-relaxed">
+              Broadcast the fixed privacy-safe notice (<em>&ldquo;IRON is undergoing scheduled maintenance.&rdquo;</em>)
+              to registered standalone PWA devices.
+            </p>
+
+            <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="rounded-lg border border-[#E6EBE4] bg-[#F6F7F4] p-2.5">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#6B776D]">
+                  Active Devices
+                </span>
+                <span className="font-mono text-lg font-bold tabular-nums text-[#395144]">
+                  {notifyStats ? notifyStats.activeSubscriptions : '—'}
+                </span>
+              </div>
+              <div className="rounded-lg border border-[#E6EBE4] bg-[#F6F7F4] p-2.5">
+                <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#6B776D]">
+                  Pending Outbox
+                </span>
+                <span className="font-mono text-lg font-bold tabular-nums text-[#395144]">
+                  {notifyStats ? notifyStats.pendingOutbox : '—'}
+                </span>
+              </div>
+            </div>
+
+            {maintNotice && (
+              <div
+                className={`rounded-lg border p-2.5 text-[11px] ${
+                  maintNotice.type === 'ok'
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    : 'border-rose-200 bg-rose-50 text-rose-800'
+                }`}
+              >
+                {maintNotice.text}
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={isSendingMaint}
+              onClick={() => setShowMaintConfirm(true)}
+              className="iron-btn-primary min-h-10 w-full inline-flex items-center justify-center gap-2 text-xs"
+            >
+              <Bell className="w-3.5 h-3.5" />
+              <span>{isSendingMaint ? 'Queueing notice...' : 'Send Maintenance Alert'}</span>
+            </button>
+          </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        isOpen={showMaintConfirm}
+        onClose={() => setShowMaintConfirm(false)}
+        onConfirm={handleSendMaintenanceAlert}
+        title="Send System Maintenance Alert"
+        message="This will queue a privacy-safe Web Push notification to all active student PWA devices: 'IRON is undergoing scheduled maintenance.' No student data is exposed."
+        confirmLabel="Queue Broadcast"
+        cancelLabel="Cancel"
+        isDestructive={false}
+      />
     </div>
   );
 };
+

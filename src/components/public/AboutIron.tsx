@@ -1,5 +1,5 @@
 import React from 'react';
-import { Database, Users, Github, ExternalLink, Code2 } from 'lucide-react';
+import { Database, Users, Github, ExternalLink, Code2, Bell, Smartphone, ShieldCheck } from 'lucide-react';
 import iconSrc from '../../icon.svg';
 
 export const AboutIron: React.FC = () => {
@@ -95,6 +95,57 @@ export const AboutIron: React.FC = () => {
               Students never create accounts. Applications require only an institutional roll number;
               authoritative CGPA, branch, and backlog records are verified in real time against the
               Master DB to prevent self-reported discrepancies.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Standalone PWA & Push Notification Architecture */}
+      <section className="space-y-3 text-xs leading-relaxed text-[var(--color-text-secondary)]">
+        <h2 className="text-sm font-bold text-[var(--color-forest)]">
+          Standalone PWA &amp; Push Notification Architecture
+        </h2>
+        <p>
+          IRON is engineered as an installable <strong className="text-[var(--color-text-primary)]">standalone Progressive Web App (PWA)</strong>{' '}
+          with dedicated mobile card layouts, safe-area support, and offline status awareness across student,
+          coordinator, HR, and TPO admin views—while remaining fully usable in any regular browser.
+        </p>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1">
+          <div className="p-4 bg-white border border-[var(--color-border)] rounded-xl space-y-1.5">
+            <div className="flex items-center gap-2 font-semibold text-[var(--color-forest)]">
+              <Smartphone className="w-4 h-4 text-[var(--color-moss)]" />
+              <span>One Device per Student</span>
+            </div>
+            <p className="text-[var(--color-text-secondary)] leading-relaxed">
+              Push registration is available inside the installed standalone app. Linking a new device
+              atomically replaces the previous device without creating a student login account.
+            </p>
+          </div>
+
+          <div className="p-4 bg-white border border-[var(--color-border)] rounded-xl space-y-1.5">
+            <div className="flex items-center gap-2 font-semibold text-[var(--color-forest)]">
+              <Bell className="w-4 h-4 text-[var(--color-moss)]" />
+              <span>Privacy-Safe Delivery</span>
+            </div>
+            <p className="text-[var(--color-text-secondary)] leading-relaxed">
+              Only fixed generic messages (<code className="font-mono text-[11px]">DRIVE_NEW</code>,{' '}
+              <code className="font-mono text-[11px]">DRIVE_UPCOMING</code>,{' '}
+              <code className="font-mono text-[11px]">ROUND_ADVANCED</code>,{' '}
+              <code className="font-mono text-[11px]">SYSTEM_MAINTENANCE</code>) are dispatched—never
+              names, roll numbers, scores, or HR notes.
+            </p>
+          </div>
+
+          <div className="p-4 bg-white border border-[var(--color-border)] rounded-xl space-y-1.5">
+            <div className="flex items-center gap-2 font-semibold text-[var(--color-forest)]">
+              <ShieldCheck className="w-4 h-4 text-[var(--color-moss)]" />
+              <span>Isolated Queue &amp; Worker</span>
+            </div>
+            <p className="text-[var(--color-text-secondary)] leading-relaxed">
+              Events write to a temporary transactional outbox inside D1 and dispatch asynchronously via
+              Cloudflare Queues and the private <code className="font-mono text-[11px]">IRON_NOTIFY</code>{' '}
+              Worker using native Web Crypto VAPID encryption. Completed outbox rows are deleted automatically.
             </p>
           </div>
         </div>

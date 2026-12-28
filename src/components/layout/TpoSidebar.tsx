@@ -13,6 +13,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { PWAInstallButton } from '../common/PWAInstallButton';
 
 interface TpoSidebarProps {
   currentUser: User;
@@ -250,6 +251,8 @@ export const TpoSidebar: React.FC<TpoSidebarProps> = ({
                   </div>
                 </div>
               ))}
+
+              <PWAInstallButton className="w-full" />
 
               <div className="grid gap-1.5 border-t border-[var(--color-border)] pt-3 sm:grid-cols-2">
                 <button

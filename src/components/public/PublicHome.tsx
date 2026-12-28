@@ -6,6 +6,7 @@ import { StudentApplyModal } from './StudentApplyModal';
 import { DriveDetailsModal } from './DriveDetailsModal';
 import { BlurText } from '../reactbits/BlurText';
 import { SpotlightCard } from '../reactbits/SpotlightCard';
+import { NotificationRegistrationCard } from './NotificationRegistrationCard';
 import {
   ArrowDown,
   ArrowRight,
@@ -215,6 +216,9 @@ export const PublicHome: React.FC<PublicHomeProps> = ({ onOpenLogin, onRefresh }
           </div>
         </div>
       </section>
+
+      {/* Standalone PWA Install Promo / Web Push Registration */}
+      <NotificationRegistrationCard />
 
       {/* Opportunity Board */}
       <section id="opportunities" className="scroll-mt-24 space-y-5">

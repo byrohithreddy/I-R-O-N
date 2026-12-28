@@ -269,3 +269,31 @@ CREATE TABLE IF NOT EXISTS sync_revisions (
 INSERT OR IGNORE INTO sync_revisions (scope_key, revision) VALUES ('public', 1);
 INSERT OR IGNORE INTO sync_revisions (scope_key, revision) VALUES ('students', 1);
 INSERT OR IGNORE INTO sync_revisions (scope_key, revision) VALUES ('tpo', 1);
+
+-- 16. Student Notification Subscriptions (PWA Web Push — 1 active device per student)
+CREATE TABLE IF NOT EXISTS student_notification_subscriptions (
+    student_roll_number TEXT PRIMARY KEY,
+    endpoint TEXT NOT NULL UNIQUE,
+    p256dh TEXT NOT NULL,
+    auth TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    is_active INTEGER NOT NULL DEFAULT 1
+);
+
+-- 17. Temporary Transactional Notification Outbox (Deleted after processing — NOT a history log)
+CREATE TABLE IF NOT EXISTS notification_outbox (
+    id TEXT PRIMARY KEY,
+    event_key TEXT NOT NULL UNIQUE,
+    student_roll_number TEXT,
+    notification_type TEXT NOT NULL CHECK(notification_type IN ('DRIVE_NEW', 'DRIVE_UPCOMING', 'ROUND_ADVANCED', 'SYSTEM_MAINTENANCE')),
+    title TEXT NOT NULL,
+    message TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING', 'QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED')),
+    attempts INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_notification_outbox_status ON notification_outbox(status, created_at);
+
