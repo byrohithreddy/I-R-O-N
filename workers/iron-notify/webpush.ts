@@ -197,11 +197,45 @@ export async function sendWebPush(
   payloadJson: string,
   vapid: VapidConfig,
   ttlSeconds = 86400
-): Promise<{ status: number; ok: boolean; shouldDelete: boolean; shouldRetry: boolean }> {
-  const [body, authorization] = await Promise.all([
-    encryptPayloadAes128Gcm(payloadJson, subscription.p256dh, subscription.auth),
-    buildVapidAuthHeader(subscription.endpoint, vapid),
-  ]);
+): Promise<{
+  status: number;
+  ok: boolean;
+  shouldDelete: boolean;
+  shouldRetry: boolean;
+  errorCode?: string;
+}> {
+  const cleanVapid: VapidConfig = {
+    publicKey: vapid.publicKey.trim(),
+    privateKey: vapid.privateKey.trim(),
+    subject: vapid.subject.trim(),
+  };
+
+  if (!cleanVapid.subject.startsWith('mailto:') && !cleanVapid.subject.startsWith('https://')) {
+    return {
+      status: 0,
+      ok: false,
+      shouldDelete: false,
+      shouldRetry: false,
+      errorCode: 'INVALID_VAPID_SUBJECT',
+    };
+  }
+
+  let body: Uint8Array;
+  let authorization: string;
+  try {
+    [body, authorization] = await Promise.all([
+      encryptPayloadAes128Gcm(payloadJson, subscription.p256dh, subscription.auth),
+      buildVapidAuthHeader(subscription.endpoint, cleanVapid),
+    ]);
+  } catch (err: any) {
+    return {
+      status: 0,
+      ok: false,
+      shouldDelete: false,
+      shouldRetry: false,
+      errorCode: String(err?.message || 'WEBPUSH_CRYPTO_ERROR').slice(0, 64),
+    };
+  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
@@ -225,10 +259,18 @@ export async function sendWebPush(
       ok: status >= 200 && status < 300,
       shouldDelete: status === 404 || status === 410,
       shouldRetry: status === 429 || status >= 500,
+      ...(status >= 200 && status < 300 ? {} : { errorCode: `HTTP_${status}` }),
     };
   } catch {
-    return { status: 0, ok: false, shouldDelete: false, shouldRetry: true };
+    return {
+      status: 0,
+      ok: false,
+      shouldDelete: false,
+      shouldRetry: true,
+      errorCode: 'FETCH_ERROR_OR_TIMEOUT',
+    };
   } finally {
     clearTimeout(timer);
   }
 }
+

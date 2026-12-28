@@ -4,7 +4,7 @@
  * - Handles Web Push notifications with generic, privacy-safe payloads
  */
 
-const CACHE_NAME = 'iron-shell-v1';
+const CACHE_NAME = 'iron-shell-v2';
 const APP_SHELL_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -109,13 +109,18 @@ self.addEventListener('push', (event) => {
 
   if (!data || !ALLOWED_NOTIFICATION_TYPES.has(data.type)) return;
 
-  const title = typeof data.title === 'string' && data.title.trim() ? data.title.trim() : 'IRON Update';
-  const body = typeof data.body === 'string' && data.body.trim() ? data.body.trim() : '';
+  const title = typeof data.title === 'string' && data.title.trim() ? data.title.trim() : 'IRON Placement Update';
+  const rawBody =
+    typeof data.body === 'string' && data.body.trim()
+      ? data.body.trim()
+      : typeof data.message === 'string' && data.message.trim()
+      ? data.message.trim()
+      : 'Open IRON to view the latest placement update.';
   const eventId = typeof data.eventId === 'string' && data.eventId.trim() ? data.eventId.trim() : 'general';
 
   event.waitUntil(
     self.registration.showNotification(title, {
-      body,
+      body: rawBody,
       icon: '/icons/icon-192.png',
       badge: '/icons/icon-192.png',
       tag: `${data.type}-${eventId}`,

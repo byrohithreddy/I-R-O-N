@@ -94,22 +94,28 @@ export const onRequest: PagesFunction<Env> = async (context) => {
   const dispatchNotificationEvents = (eventIds: string[]) => {
     const uniqueIds = Array.from(new Set(eventIds.filter(Boolean)));
     if (uniqueIds.length === 0) return;
-    if (!env.IRON_NOTIFY && !env.NOTIFICATIONS_QUEUE) return;
+    if (!env.IRON_NOTIFY && !env.NOTIFICATIONS_QUEUE) {
+      console.warn('[IRON] Notification dispatch skipped: neither IRON_NOTIFY nor NOTIFICATIONS_QUEUE is bound.');
+      return;
+    }
 
     const work = Promise.allSettled(
       uniqueIds.map(async (eventId) => {
         try {
           if (env.IRON_NOTIFY) {
-            await env.IRON_NOTIFY.fetch('https://iron-notify.internal/internal/dispatch', {
+            const resp = await env.IRON_NOTIFY.fetch('https://iron-notify.internal/internal/dispatch', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ eventId }),
             });
+            if (!resp.ok) {
+              console.warn(`[IRON] IRON_NOTIFY dispatch returned HTTP ${resp.status}`);
+            }
           } else if (env.NOTIFICATIONS_QUEUE) {
             await env.NOTIFICATIONS_QUEUE.send({ eventId });
           }
-        } catch {
-          // Failure-isolated: rows remain PENDING in notification_outbox for scheduled recovery
+        } catch (err: any) {
+          console.warn(`[IRON] Notification dispatch error: ${String(err?.message || 'unknown').slice(0, 80)}`);
         }
       })
     );

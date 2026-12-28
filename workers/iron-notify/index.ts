@@ -137,6 +137,7 @@ export default {
   async queue(batch: MessageBatch<{ eventId: string }>, env: Env): Promise<void> {
     const hasVapid = Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT);
     if (!hasVapid) {
+      console.error('[IRON_NOTIFY] Missing VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, or VAPID_SUBJECT');
       for (const msg of batch.messages) {
         msg.retry();
       }
@@ -185,10 +186,38 @@ export default {
         eventId: event.id,
         type: event.notification_type,
         title: event.title,
+        body: event.message,
         message: event.message,
       });
 
       let sawRetryableFailure = false;
+      let sentCount = 0;
+      let deletedCount = 0;
+      let failedCount = 0;
+
+      const handlePushResult = async (
+        sub: SubscriptionRow,
+        res: Awaited<ReturnType<typeof sendWebPush>>
+      ) => {
+        if (res.ok) {
+          sentCount++;
+        } else if (res.shouldDelete) {
+          deletedCount++;
+          await env.DB.prepare(
+            'DELETE FROM student_notification_subscriptions WHERE student_roll_number = ? AND endpoint = ?'
+          )
+            .bind(sub.student_roll_number, sub.endpoint)
+            .run();
+        } else {
+          failedCount++;
+          if (res.shouldRetry) {
+            sawRetryableFailure = true;
+          }
+          console.warn(
+            `[IRON_NOTIFY] push failed type=${event.notification_type} code=${res.errorCode || res.status}`
+          );
+        }
+      };
 
       if (event.notification_type === 'ROUND_ADVANCED') {
         if (event.student_roll_number) {
@@ -202,15 +231,7 @@ export default {
 
           if (sub) {
             const res = await sendWebPush(sub, payloadJson, vapid);
-            if (res.shouldDelete) {
-              await env.DB.prepare(
-                'DELETE FROM student_notification_subscriptions WHERE student_roll_number = ? AND endpoint = ?'
-              )
-                .bind(sub.student_roll_number, sub.endpoint)
-                .run();
-            } else if (res.shouldRetry) {
-              sawRetryableFailure = true;
-            }
+            await handlePushResult(sub, res);
           }
         }
       } else {
@@ -231,21 +252,17 @@ export default {
 
           await runWithConcurrency(subs, SEND_CONCURRENCY, async (sub) => {
             const res = await sendWebPush(sub, payloadJson, vapid);
-            if (res.shouldDelete) {
-              await env.DB.prepare(
-                'DELETE FROM student_notification_subscriptions WHERE student_roll_number = ? AND endpoint = ?'
-              )
-                .bind(sub.student_roll_number, sub.endpoint)
-                .run();
-            } else if (res.shouldRetry) {
-              sawRetryableFailure = true;
-            }
+            await handlePushResult(sub, res);
           });
 
           lastRoll = subs[subs.length - 1].student_roll_number;
           if (subs.length < SUB_BATCH_SIZE) break;
         }
       }
+
+      console.log(
+        `[IRON_NOTIFY] processed type=${event.notification_type} sent=${sentCount} deleted=${deletedCount} failed=${failedCount}`
+      );
 
       if (sawRetryableFailure && event.attempts < 4) {
         await env.DB.prepare(
