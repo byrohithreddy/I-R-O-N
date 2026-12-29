@@ -109,9 +109,11 @@ export const TpoSecurity: React.FC<TpoSecurityProps> = ({ onLogout }) => {
       const res = await api.notifications.sendMaintenance();
       setMaintNotice({
         type: 'ok',
-        text: res.queued
-          ? 'Scheduled maintenance notification queued for all active standalone PWA devices.'
-          : 'Maintenance event recorded in outbox. Bind the IRON_NOTIFY worker to deliver Web Push alerts.',
+        text: res.alreadySent
+          ? 'This maintenance alert was already queued just now. Each device receives only one notification per alert.'
+          : res.queued
+            ? 'Scheduled maintenance notification queued for all active standalone PWA devices.'
+            : 'Maintenance event recorded in outbox. Bind the IRON_NOTIFY worker to deliver Web Push alerts.',
       });
       await fetchNotifyStats();
     } catch (err: any) {
@@ -612,8 +614,8 @@ export const TpoSecurity: React.FC<TpoSecurityProps> = ({ onLogout }) => {
             </div>
 
             <p className="text-xs text-[#525E54] leading-relaxed">
-              Broadcast the fixed privacy-safe notice (<em>&ldquo;IRON is undergoing scheduled maintenance.&rdquo;</em>)
-              to registered standalone PWA devices.
+              Manually send the fixed privacy-safe notice (<em>&ldquo;IRON is undergoing scheduled maintenance.&rdquo;</em>)
+              when needed. Each device receives only one notification per alert.
             </p>
 
             <div className="grid grid-cols-2 gap-2 text-xs">

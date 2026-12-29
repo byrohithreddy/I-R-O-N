@@ -496,8 +496,8 @@ export const api = {
       return request<{ activeSubscriptions: number; pendingOutbox: number }>('/notifications/stats');
     },
 
-    async sendMaintenance(): Promise<{ success: boolean; queued: boolean; eventId: string }> {
-      return request<{ success: boolean; queued: boolean; eventId: string }>('/notifications/maintenance', {
+    async sendMaintenance(): Promise<{ success: boolean; alreadySent?: boolean; queued: boolean; eventId: string }> {
+      return request<{ success: boolean; alreadySent?: boolean; queued: boolean; eventId: string }>('/notifications/maintenance', {
         method: 'POST',
       });
     },

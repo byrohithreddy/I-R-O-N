@@ -19,6 +19,7 @@ import {
   normalizeEligibleGender,
   isGenderEligible,
   NOTIFICATION_TEMPLATES,
+  formatRoundAdvancedNotification,
   validatePushSubscriptionInput,
 } from '../utils/serverHelpers';
 
@@ -2742,17 +2743,18 @@ apiRouter.post('/batches/:id/submit', authMiddleware, roleMiddleware(['HR', 'TPO
           if (studentForNotify?.roll_number) {
             const targetKey = isFinal ? 'final' : (nextRound?.id || batch.round_id);
             const eventKey = `round_adv:${batch.drive_id}:${targetKey}:${studentId}`;
+            const roundCopy = formatRoundAdvancedNotification(round, nextRound);
             atomicBatchStatements.push(
               db.prepare(
                 `INSERT OR IGNORE INTO notification_outbox
                  (id, event_key, student_roll_number, notification_type, title, message, status, attempts, created_at, updated_at)
                  VALUES (?, ?, ?, 'ROUND_ADVANCED', ?, ?, 'PENDING', 0, datetime('now'), datetime('now'))`
               ).bind(
-                `ntf_ra_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+                `ntf_ra_${batch.drive_id}_${targetKey}_${studentId}`,
                 eventKey,
                 String(studentForNotify.roll_number).toUpperCase(),
-                NOTIFICATION_TEMPLATES.ROUND_ADVANCED.title,
-                NOTIFICATION_TEMPLATES.ROUND_ADVANCED.message
+                roundCopy.title,
+                roundCopy.message
               )
             );
           }
@@ -3101,7 +3103,7 @@ apiRouter.post('/notifications/maintenance', authMiddleware, roleMiddleware(['TP
     const eventKey = `sys_maint:${minuteBucket}`;
     const eventId = `ntf_sm_${minuteBucket}`;
 
-    await db
+    const inserted = await db
       .prepare(
         `INSERT OR IGNORE INTO notification_outbox
          (id, event_key, student_roll_number, notification_type, title, message, status, attempts, created_at, updated_at)
@@ -3115,8 +3117,11 @@ apiRouter.post('/notifications/maintenance', authMiddleware, roleMiddleware(['TP
       )
       .run();
 
+    const alreadySent = !inserted.meta?.changes;
+
     res.json({
       success: true,
+      alreadySent,
       queued: false,
       eventId,
     });

@@ -144,11 +144,11 @@ export const ALLOWED_NOTIFICATION_TYPES: ReadonlySet<string> = new Set<Notificat
 export const NOTIFICATION_TEMPLATES: Record<NotificationEventType, { title: string; message: string }> = {
   DRIVE_NEW: {
     title: 'IRON Placement Update',
-    message: 'A new placement drive has been added to IRON.',
+    message: 'A new placement drive has been published on IRON.',
   },
   DRIVE_UPCOMING: {
-    title: 'IRON Placement Reminder',
-    message: 'An upcoming placement drive is approaching.',
+    title: 'IRON Drive Tomorrow',
+    message: 'A placement drive is scheduled for tomorrow. Check IRON for details.',
   },
   ROUND_ADVANCED: {
     title: 'IRON Recruitment Update',
@@ -159,6 +159,72 @@ export const NOTIFICATION_TEMPLATES: Record<NotificationEventType, { title: stri
     message: 'IRON is undergoing scheduled maintenance.',
   },
 };
+
+export function formatRoundAdvancedNotification(
+  round?: {
+    round_number?: number | string | null;
+    round_name?: string | null;
+    is_final_round?: number | boolean | null;
+  } | null,
+  nextRound?: {
+    round_number?: number | string | null;
+    round_name?: string | null;
+  } | null
+): { title: string; message: string } {
+  const isFinal = Boolean(round?.is_final_round);
+  const currentNum = round?.round_number != null ? Number(round.round_number) : null;
+  const rawCurrentName = String(round?.round_name || '').trim();
+  const currentLabel =
+    currentNum && rawCurrentName
+      ? rawCurrentName.toLowerCase().startsWith('round')
+        ? rawCurrentName
+        : `Round ${currentNum}: ${rawCurrentName}`
+      : currentNum
+      ? `Round ${currentNum}`
+      : rawCurrentName;
+
+  if (isFinal) {
+    return {
+      title: currentNum ? `IRON Round ${currentNum} Final Update` : 'IRON Final Round Update',
+      message: currentLabel
+        ? `Congratulations! You have been selected in ${currentLabel}. Open IRON for details.`
+        : 'Congratulations! You have been selected in the final round. Open IRON for details.',
+    };
+  }
+
+  const nextNum = nextRound?.round_number != null ? Number(nextRound.round_number) : null;
+  const rawNextName = String(nextRound?.round_name || '').trim();
+  const nextLabel =
+    nextNum && rawNextName
+      ? rawNextName.toLowerCase().startsWith('round')
+        ? rawNextName
+        : `Round ${nextNum}: ${rawNextName}`
+      : nextNum
+      ? `Round ${nextNum}`
+      : rawNextName;
+
+  const title = currentNum ? `IRON Round ${currentNum} Update` : 'IRON Recruitment Update';
+
+  if (currentLabel && nextLabel) {
+    return {
+      title,
+      message: `Congratulations! You cleared ${currentLabel} and have been selected for ${nextLabel}.`,
+    };
+  }
+  if (currentLabel) {
+    return {
+      title,
+      message: `Congratulations! You have been selected in ${currentLabel} for the next round.`,
+    };
+  }
+  if (nextLabel) {
+    return {
+      title: 'IRON Recruitment Update',
+      message: `Congratulations! You have been selected for ${nextLabel}.`,
+    };
+  }
+  return NOTIFICATION_TEMPLATES.ROUND_ADVANCED;
+}
 
 export interface ValidatedPushSubscription {
   endpoint: string;

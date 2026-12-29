@@ -72,6 +72,11 @@ const ALLOWED_TYPES = new Set([
 const SUB_BATCH_SIZE = 50;
 const SEND_CONCURRENCY = 5;
 
+function getTodayIstDate(): string {
+  const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
+  return istNow.toISOString().slice(0, 10);
+}
+
 function getTomorrowIstDate(): string {
   const istNow = new Date(Date.now() + 5.5 * 60 * 60 * 1000);
   istNow.setUTCDate(istNow.getUTCDate() + 1);
@@ -113,24 +118,20 @@ export default {
       return Response.json({ error: 'Invalid eventId' }, { status: 400 });
     }
 
-    const row = await env.DB.prepare('SELECT id, status FROM notification_outbox WHERE id = ?')
+    // Single atomic conditional update (saves a D1 read per dispatch)
+    const updated = await env.DB.prepare(
+      `UPDATE notification_outbox
+       SET status = 'QUEUED', updated_at = datetime('now')
+       WHERE id = ? AND status IN ('PENDING', 'FAILED')`
+    )
       .bind(eventId)
-      .first<{ id: string; status: string }>();
+      .run();
 
-    if (!row) {
-      return Response.json({ accepted: false, reason: 'missing' }, { status: 202 });
-    }
-
-    if (row.status === 'PENDING' || row.status === 'FAILED') {
-      await env.DB.prepare(
-        "UPDATE notification_outbox SET status = 'QUEUED', updated_at = datetime('now') WHERE id = ? AND status IN ('PENDING', 'FAILED')"
-      )
-        .bind(eventId)
-        .run();
+    if (updated.meta?.changes) {
       await env.NOTIFICATIONS_QUEUE.send({ eventId });
     }
 
-    return Response.json({ accepted: true }, { status: 202 });
+    return Response.json({ accepted: Boolean(updated.meta?.changes) }, { status: 202 });
   },
 
   // Queue consumer — processes outbox events safely, prunes dead endpoints, deletes completed outbox rows
@@ -164,8 +165,8 @@ export default {
         .bind(eventId)
         .first<OutboxRow>();
 
-      if (!event) {
-        // Already processed and removed
+      if (!event || event.status === 'COMPLETED') {
+        // Already processed and retained as a deduplication tombstone
         msg.ack();
         continue;
       }
@@ -176,11 +177,21 @@ export default {
         continue;
       }
 
-      await env.DB.prepare(
-        "UPDATE notification_outbox SET status = 'PROCESSING', attempts = attempts + 1, updated_at = datetime('now') WHERE id = ?"
+      const claim = await env.DB.prepare(
+        `UPDATE notification_outbox
+         SET status = 'PROCESSING', attempts = attempts + 1, updated_at = datetime('now')
+         WHERE id = ?
+           AND (status IN ('PENDING', 'QUEUED', 'FAILED')
+             OR (status = 'PROCESSING' AND updated_at < datetime('now', '-10 minutes')))`
       )
         .bind(eventId)
         .run();
+
+      if (!claim.meta?.changes) {
+        // Already claimed by another worker or completed concurrently
+        msg.ack();
+        continue;
+      }
 
       const payloadJson = JSON.stringify({
         eventId: event.id,
@@ -272,39 +283,73 @@ export default {
           .run();
         msg.retry();
       } else {
-        // Remove temporary outbox row once processed so no permanent notification log accumulates
-        await env.DB.prepare('DELETE FROM notification_outbox WHERE id = ?').bind(eventId).run();
+        // Retain processed row as a COMPLETED tombstone so event_key deduplication persists across cron runs
+        await env.DB.prepare(
+          "UPDATE notification_outbox SET status = 'COMPLETED', updated_at = datetime('now') WHERE id = ?"
+        )
+          .bind(eventId)
+          .run();
         msg.ack();
       }
     }
   },
 
-  // Scheduled recovery & upcoming-drive reminder (runs every 5 minutes)
+  // Scheduled recovery & once-only drive reminders (runs every 5 minutes)
   async scheduled(_controller: any, env: Env): Promise<void> {
-    // 1. Delete expired temporary outbox rows older than 48 hours
-    await env.DB.prepare(
-      "DELETE FROM notification_outbox WHERE created_at < datetime('now', '-48 hours')"
-    ).run();
+    // 1. Run tombstone cleanup once per hour instead of every 5 minutes to minimize D1 writes/scans
+    if (new Date().getUTCMinutes() < 5) {
+      await env.DB.prepare(
+        `DELETE FROM notification_outbox
+         WHERE (status = 'COMPLETED' AND updated_at < datetime('now', '-30 days'))
+            OR (status != 'COMPLETED' AND created_at < datetime('now', '-48 hours'))`
+      ).run();
+    }
 
-    // 2. Schedule generic DRIVE_UPCOMING reminder for tomorrow's active drives (deduplicated via event_key)
+    // 2. Single combined drive query for both tomorrow ("tomorrow") and today ("today") reminders
+    // Uses existing DRIVE_UPCOMING notification_type to remain compatible with deployed D1 CHECK constraint.
+    const todayIst = getTodayIstDate();
     const tomorrowIst = getTomorrowIstDate();
-    const { results: upcomingDrives } = await env.DB.prepare(
-      "SELECT id FROM drives WHERE drive_date = ? AND status = 'UPCOMING'"
-    )
-      .bind(tomorrowIst)
-      .all<{ id: string }>();
 
-    if (upcomingDrives && upcomingDrives.length > 0) {
-      for (const drv of upcomingDrives) {
-        const eventId = `ntf_up_${drv.id}_${tomorrowIst}`;
-        const eventKey = `drive_up:${drv.id}:${tomorrowIst}`;
+    const { results: activeDrives } = await env.DB.prepare(
+      `SELECT id, drive_date FROM drives
+       WHERE drive_date IN (?, ?) AND status IN ('UPCOMING', 'ONGOING')`
+    )
+      .bind(todayIst, tomorrowIst)
+      .all<{ id: string; drive_date: string }>();
+
+    for (const drv of activeDrives || []) {
+      const isToday = drv.drive_date === todayIst;
+      const spec = isToday
+        ? {
+            idPrefix: 'ntf_td_',
+            keyPrefix: 'drive_today:',
+            title: 'IRON Drive Today',
+            message: 'A placement drive is ongoing today. Check IRON for details.',
+          }
+        : {
+            idPrefix: 'ntf_up_',
+            keyPrefix: 'drive_up:',
+            title: 'IRON Drive Tomorrow',
+            message: 'A placement drive is scheduled for tomorrow. Check IRON for details.',
+          };
+
+      const eventId = `${spec.idPrefix}${drv.id}_${drv.drive_date}`;
+      const eventKey = `${spec.keyPrefix}${drv.id}:${drv.drive_date}`;
+      const inserted = await env.DB.prepare(
+        `INSERT OR IGNORE INTO notification_outbox
+         (id, event_key, student_roll_number, notification_type, title, message, status, attempts, created_at, updated_at)
+         VALUES (?, ?, NULL, 'DRIVE_UPCOMING', ?, ?, 'PENDING', 0, datetime('now'), datetime('now'))`
+      )
+        .bind(eventId, eventKey, spec.title, spec.message)
+        .run();
+
+      if (inserted.meta?.changes) {
         await env.DB.prepare(
-          `INSERT OR IGNORE INTO notification_outbox
-           (id, event_key, student_roll_number, notification_type, title, message, status, attempts, created_at, updated_at)
-           VALUES (?, ?, NULL, 'DRIVE_UPCOMING', 'IRON Placement Reminder', 'An upcoming placement drive is approaching.', 'PENDING', 0, datetime('now'), datetime('now'))`
+          "UPDATE notification_outbox SET status = 'QUEUED', updated_at = datetime('now') WHERE id = ? AND status = 'PENDING'"
         )
-          .bind(eventId, eventKey)
+          .bind(eventId)
           .run();
+        await env.NOTIFICATIONS_QUEUE.send({ eventId });
       }
     }
 

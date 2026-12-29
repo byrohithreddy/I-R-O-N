@@ -18,6 +18,7 @@ import {
   normalizeEligibleGender,
   isGenderEligible,
   NOTIFICATION_TEMPLATES,
+  formatRoundAdvancedNotification,
   validatePushSubscriptionInput,
 } from '../../src/utils/serverHelpers';
 
@@ -2579,7 +2580,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
             if (studentForNotify?.roll_number) {
               const targetKey = isFinal ? 'final' : (nextRound?.id || batch.round_id);
               const eventKey = `round_adv:${batch.drive_id}:${targetKey}:${studentId}`;
-              const outboxId = `ntf_ra_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+              const outboxId = `ntf_ra_${batch.drive_id}_${targetKey}_${studentId}`;
+              const roundCopy = formatRoundAdvancedNotification(round, nextRound);
               roundAdvancedOutboxIds.push(outboxId);
               atomicBatchStatements.push(
                 env.DB.prepare(
@@ -2590,8 +2592,8 @@ export const onRequest: PagesFunction<Env> = async (context) => {
                   outboxId,
                   eventKey,
                   String(studentForNotify.roll_number).toUpperCase(),
-                  NOTIFICATION_TEMPLATES.ROUND_ADVANCED.title,
-                  NOTIFICATION_TEMPLATES.ROUND_ADVANCED.message
+                  roundCopy.title,
+                  roundCopy.message
                 )
               );
             }
@@ -2855,7 +2857,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const eventKey = `sys_maint:${minuteBucket}`;
       const eventId = `ntf_sm_${minuteBucket}`;
 
-      await env.DB.prepare(
+      const inserted = await env.DB.prepare(
         `INSERT OR IGNORE INTO notification_outbox
          (id, event_key, student_roll_number, notification_type, title, message, status, attempts, created_at, updated_at)
          VALUES (?, ?, NULL, 'SYSTEM_MAINTENANCE', ?, ?, 'PENDING', 0, datetime('now'), datetime('now'))`
@@ -2866,11 +2868,15 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         NOTIFICATION_TEMPLATES.SYSTEM_MAINTENANCE.message
       ).run();
 
-      dispatchNotificationEvents([eventId]);
+      const alreadySent = !inserted.meta?.changes;
+      if (!alreadySent) {
+        dispatchNotificationEvents([eventId]);
+      }
 
       return jsonResponse({
         success: true,
-        queued: Boolean(env.IRON_NOTIFY || env.NOTIFICATIONS_QUEUE),
+        alreadySent,
+        queued: !alreadySent && Boolean(env.IRON_NOTIFY || env.NOTIFICATIONS_QUEUE),
         eventId,
       });
     }
