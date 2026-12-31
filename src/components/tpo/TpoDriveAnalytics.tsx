@@ -21,6 +21,7 @@ import {
   Filter,
 } from 'lucide-react';
 import { exportSelectedStudentsToExcel } from '../../services/excelExport';
+import { ConversionFunnel, FunnelStage } from '../analytics/ConversionFunnel';
 
 interface TpoDriveAnalyticsProps {
   initialDriveId?: string;
@@ -63,7 +64,6 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
   // Chart interactivity states
   const [branchChartMetric, setBranchChartMetric] = useState<'applied' | 'placed'>('applied');
   const [hoveredBranchSlice, setHoveredBranchSlice] = useState<number | null>(null);
-  const [hoveredStatusSlice, setHoveredStatusSlice] = useState<number | null>(null);
 
   const drive = drives.find((d) => d.id === selectedDriveId) || drives[0];
   const students = ironStorage.getStudents();
@@ -437,23 +437,55 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
     return branchPieData.reduce((acc, item) => acc + item.value, 0);
   }, [branchPieData]);
 
-  // Prepare Pie / Donut Chart Data for Funnel Health
-  const eliminatedCount = Math.max(
-    0,
-    applications.length - finalPlacedCount - inFlightCount - holdCountTotal
-  );
-  const healthPieData = useMemo(() => {
-    return [
-      { label: 'Placed Offers', value: finalPlacedCount, color: '#395144' }, // Emerald
-      { label: 'Active In-Flight', value: inFlightCount, color: '#4E6C50' }, // Sky
-      { label: 'On HOLD', value: holdCountTotal, color: '#AA8B56' }, // Amber
-      { label: 'Eliminated / Ineligible', value: eliminatedCount, color: '#8C968D' }, // Zinc
-    ].filter((item) => item.value > 0);
-  }, [finalPlacedCount, inFlightCount, holdCountTotal, eliminatedCount]);
+  // Round-based Funnel Stages: Total Applicants -> every round -> Final Selected
+  const driveFunnelStages: FunnelStage[] = useMemo(() => {
+    if (!drive) return [];
+    const sortedRounds = [...rounds].sort((a, b) => a.roundNumber - b.roundNumber);
+    const allBatchStudents = ironStorage.getBatchStudents();
+    const roundPalette = ['#4E6C50', '#5E7C5F', '#6F8B6C', '#829571', '#959161'];
 
-  const healthPieTotal = useMemo(() => {
-    return healthPieData.reduce((acc, item) => acc + item.value, 0);
-  }, [healthPieData]);
+    return [
+      {
+        id: 'drive-total-applicants',
+        label: 'Total Applicants',
+        sublabel: `${eligibleCount} eligible`,
+        count: applications.length,
+        color: '#395144',
+      },
+      ...sortedRounds.map((rnd, idx) => {
+        const studentSet = new Set<string>();
+        candidates
+          .filter((c) => c.roundId === rnd.id)
+          .forEach((c) => studentSet.add(c.studentId));
+        allBatchStudents
+          .filter((bs) => bs.roundId === rnd.id)
+          .forEach((bs) => studentSet.add(bs.studentId));
+        results
+          .filter((r) => r.roundId === rnd.id)
+          .forEach((r) => studentSet.add(r.studentId));
+
+        const holdInRound = candidates.filter(
+          (c) => c.roundId === rnd.id && c.entryStatus === 'HOLD'
+        ).length;
+
+        return {
+          id: rnd.id,
+          label: rnd.roundName || `Round ${rnd.roundNumber}`,
+          sublabel: `${rnd.roundType} · R${rnd.roundNumber}`,
+          count: studentSet.size,
+          color: roundPalette[idx % roundPalette.length],
+          note: holdInRound > 0 ? `${holdInRound} hold` : undefined,
+        };
+      }),
+      {
+        id: 'drive-final-selected',
+        label: 'Final Selected',
+        sublabel: 'Confirmed offers',
+        count: finalPlacedCount,
+        color: '#AA8B56',
+      },
+    ];
+  }, [drive, rounds, applications.length, eligibleCount, candidates, results, finalPlacedCount]);
 
   if (!drive) {
     return (
@@ -821,90 +853,24 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
           </div>
         </div>
 
-        {/* Chart 2: Interactive Donut Chart - Funnel Health & Attrition */}
-        <div className="lg:col-span-6 p-5 border border-[#DDE3DA] bg-white rounded-lg space-y-4 shadow-2xs">
+        {/* Chart 2: Round-Based Recruitment Funnel Graph */}
+        <div className="lg:col-span-6 p-5 border border-[#DDE3DA] bg-white rounded-lg flex flex-col justify-between gap-4 shadow-2xs">
           <div>
             <div className="flex items-center gap-1.5 text-[#395144] font-bold text-sm">
-              <Layers className="w-4 h-4 text-[#3E4A40]" />
-              <span>Pipeline Status & Throughput</span>
+              <Layers className="w-4 h-4 text-[#4E6C50]" />
+              <span>Round-by-Round Funnel</span>
             </div>
             <p className="text-xs text-[#525E54] mt-0.5">
-              Live status categorization of all registered applicants.
+              Total applicants, candidates in every round, and final selected offers.
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center gap-6 pt-2">
-            {/* SVG Donut Graphic */}
-            <div className="relative w-48 h-48 shrink-0 flex items-center justify-center">
-              <svg viewBox="0 0 200 200" className="w-full h-full transform">
-                {renderDonutSlices(
-                  healthPieData,
-                  healthPieTotal,
-                  hoveredStatusSlice,
-                  setHoveredStatusSlice
-                )}
-              </svg>
-
-              {/* Center Metrics Overlay */}
-              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center">
-                {hoveredStatusSlice !== null && healthPieData[hoveredStatusSlice] ? (
-                  <>
-                    <span className="text-[11px] font-semibold text-[#525E54] truncate max-w-[90px]">
-                      {healthPieData[hoveredStatusSlice].label}
-                    </span>
-                    <span className="text-lg font-bold font-mono text-[#1F2B24] leading-tight">
-                      {healthPieData[hoveredStatusSlice].value}
-                    </span>
-                    <span className="text-[10px] font-mono text-[#525E54]">
-                      {(
-                        (healthPieData[hoveredStatusSlice].value / Math.max(1, healthPieTotal)) *
-                        100
-                      ).toFixed(1)}
-                      %
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <span className="text-2xl font-bold font-mono text-[#1F2B24] leading-tight">
-                      {healthPieTotal}
-                    </span>
-                    <span className="text-[10px] text-[#525E54] uppercase tracking-wider font-semibold">
-                      Total Pipeline
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-
-            {/* Status Legend List */}
-            <div className="flex-1 w-full space-y-2 text-xs">
-              {healthPieData.map((slice, idx) => {
-                const pct = ((slice.value / Math.max(1, healthPieTotal)) * 100).toFixed(1);
-                const isHovered = hoveredStatusSlice === idx;
-                return (
-                  <div
-                    key={slice.label}
-                    onMouseEnter={() => setHoveredStatusSlice(idx)}
-                    onMouseLeave={() => setHoveredStatusSlice(null)}
-                    className={`flex items-center justify-between py-1.5 px-2 rounded cursor-pointer transition-colors ${
-                      isHovered ? 'bg-[#EEF1EC] font-semibold' : 'hover:bg-[#F6F7F4]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: slice.color }}
-                      />
-                      <span className="text-[#1F2B24]">{slice.label}</span>
-                    </div>
-                    <div className="flex items-center gap-2 font-mono text-[#525E54]">
-                      <span className="font-semibold">{slice.value}</span>
-                      <span className="text-[#6B776D] text-[11px] w-12 text-right">{pct}%</span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+          <div className="my-auto py-1">
+            <ConversionFunnel
+              stages={driveFunnelStages}
+              compact
+              emptyMessage="No applicants or rounds recorded for this drive yet."
+            />
           </div>
         </div>
       </div>

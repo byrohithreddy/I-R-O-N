@@ -397,7 +397,7 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={onOpenTpoDrawer}
               className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl px-1 py-1 text-[10px] font-semibold transition-colors ${
-                ['tpo-expiry', 'tpo-security', 'about'].includes(currentView)
+                ['tpo-global-analytics', 'tpo-expiry', 'tpo-security', 'about'].includes(currentView)
                   ? 'bg-[var(--color-ivory)] text-[var(--color-forest)]'
                   : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-page)]'
               }`}

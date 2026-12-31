@@ -6,6 +6,7 @@ import {
   Briefcase,
   ChevronLeft,
   ChevronRight,
+  Globe,
   Info,
   LayoutDashboard,
   Lock,
@@ -41,6 +42,7 @@ const TPO_GROUPS: SidebarGroup[] = [
     items: [
       { label: 'Overview', view: 'tpo-dashboard', icon: LayoutDashboard },
       { label: 'Manage drives', view: 'tpo-drives', icon: Briefcase },
+      { label: 'Global Analytics', view: 'tpo-global-analytics', icon: Globe },
     ],
   },
   {

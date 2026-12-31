@@ -13,7 +13,7 @@
 [![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/byrohithreddy/i-r-o-n?utm_source=readme&utm_medium=badge)
 [![License](https://img.shields.io/badge/License-Proprietary%20%2F%20All%20Rights%20Reserved-765B30?style=flat-square)](#license--intellectual-property)
 
-[Highlights](#why-iron-stands-out) • [System Architecture](#system-architecture) • [PWA & Push Notifications](#standalone-pwa--push-notification-system) • [Database Schema](#fresh-database-schema-17-tables) • [Security](#security--24-hour-session-lifecycle) • [Governance Rules](#placement-governance-rules) • [Test Report](#verification--test-report) • [Deploy](#cloudflare-deployment) • [License](#license--intellectual-property)
+[Highlights](#why-iron-stands-out) • [System Architecture](#system-architecture) • [Full Architecture Spec](./IRON_System_Architecture.md) • [PWA & Push Notifications](#standalone-pwa--push-notification-system) • [Database Schema](#fresh-database-schema-17-tables) • [Security](#security--24-hour-session-lifecycle) • [Governance Rules](#placement-governance-rules) • [Test Report](#verification--test-report) • [Deploy](#cloudflare-deployment) • [License](#license--intellectual-property)
 
 </div>
 
@@ -38,6 +38,8 @@
 ![I.R.O.N. System Architecture](./public/system-architecture.png)
 
 </div>
+
+> **Deep-Dive Documentation:** Read the complete end-to-end architecture—diagrams, ER schema, request lifecycle, API reference, sync protocol, security, and deployment topology—in **[`IRON_System_Architecture.md`](./IRON_System_Architecture.md)** ([System Context](./IRON_System_Architecture.md#context) · [Deployment Topology](./IRON_System_Architecture.md#topology) · [Request Lifecycle](./IRON_System_Architecture.md#request-lifecycle) · [API Reference](./IRON_System_Architecture.md#api)).
 
 ### Architecture Pillars
 
@@ -93,6 +95,8 @@ IRON delivers native-like mobile placement alerts without forcing students to cr
 | **TPO Maintenance Console** | **TPO → Security → System Push Notifications** displays live active device & pending outbox counts with a confirmation-guarded broadcast button for the fixed `SYSTEM_MAINTENANCE` alert. |
 | **Failure-Isolated Dispatch** | Push errors never block drive creation, round submission, or placement generation; safe status-only logs record counts (`sent`/`deleted`/`failed`) and HTTP codes without leaking endpoints or secrets. |
 
+*Full pipeline diagram, outbox state machine, subscription rules, and cron recovery: [`IRON_System_Architecture.md` → Notifications & PWA](./IRON_System_Architecture.md#notifications).*
+
 ---
 
 ## Navigation & Role-Tailored UX
@@ -108,7 +112,7 @@ Every role receives an uncluttered workspace optimized for both desktop and stan
 
 ## Fresh Database Schema (17 Tables)
 
-No migration folders exist—the entire database initializes cleanly from a single consolidated **`schema.sql`** plus a placeholder **`d1-seed.sql`** bootstrap template.
+No migration folders exist—the entire database initializes cleanly from a single consolidated **`schema.sql`** plus a placeholder **`d1-seed.sql`** bootstrap template. See the full entity-relationship diagram and index catalogue in **[`IRON_System_Architecture.md` → Data Architecture](./IRON_System_Architecture.md#data)**.
 
 ### Core & Access Control
 | Table | Purpose & Key Constraints |
@@ -157,6 +161,8 @@ No migration folders exist—the entire database initializes cleanly from a sing
 - **Parameterized SQL & SSRF Protection**: Every dynamic `IN` query uses chunked bound parameters (`<= 85` per statement). Push subscription validation enforces public `https://` URLs, blocks loopback/private IPv4 ranges, and validates encryption key lengths.
 - **Campus NAT-Safe Rate Limiting**: Dual-key sliding-window limiter allows **120 req/min per IP** (college Wi-Fi friendly) while capping repeated `(IP, roll)` lookups at **8 req/min**, with bounded memory pruning (5,000 keys max).
 
+*Detailed token validation flow, CSRF rules, and rate-limiter diagram: [`IRON_System_Architecture.md` → Authentication](./IRON_System_Architecture.md#auth) · [Security Architecture](./IRON_System_Architecture.md#security).*
+
 ---
 
 ## Performance & Free-Tier Edge Optimizations
@@ -166,6 +172,8 @@ No migration folders exist—the entire database initializes cleanly from a sing
 3. **Atomic SQL Batch Capacity**: `POST /api/batches/:id/assign` checks capacity atomically inside SQLite (`INSERT ... SELECT ... WHERE ... NOT EXISTS`) and returns actual `meta.changes`.
 4. **Edge Caching & Gzip**: Public GET routes return `Cache-Control: public, max-age=15, stale-while-revalidate=30`; Express compresses `/api` JSON payloads over 1 KB with native `node:zlib`.
 5. **Lightweight Queries**: Supports `?paginated=1&page=&limit=` on `/api/students` and `?includeStudents=0` on `/api/sync`.
+
+*Sequence diagram and scope rules: [`IRON_System_Architecture.md` → Sync Engine](./IRON_System_Architecture.md#sync) · [Performance & Free-Tier Tuning](./IRON_System_Architecture.md#performance).*
 
 ---
 
@@ -180,6 +188,8 @@ No migration folders exist—the entire database initializes cleanly from a sing
 | **Final Round** | `HOLD` is disabled; `SELECT` atomically generates a permanent `placements` record. |
 | **Batch Freezing** | Submitted batches freeze to read-only for coordinators with IST submission timestamps; HR retains authorized re-submission updates. |
 | **6-Month Retention** | Temporary drive records expire 6 months post-drive (IST). Verified ZIP export precedes permanent purge; Student Master DB is never deleted. |
+
+*Lifecycle state diagrams and promotion flow: [`IRON_System_Architecture.md` → Core Domain Workflows](./IRON_System_Architecture.md#workflows) · [Data Retention & Archival](./IRON_System_Architecture.md#retention).*
 
 ---
 
@@ -201,13 +211,15 @@ All verified build, type-safety, security, and architecture checks pass:
 | **Edge Sync & D1 Safety** | Scoped `sync_revisions` + `ETag` `304`, chunked `IN` queries (`<= 85` params), atomic capacity guard, campus NAT rate limiting | **PASS** |
 | **Import, Eligibility & Exports** | Excel/CSV/TSV wrapped-header import, gender eligibility (`ALL`/`MALE`/`FEMALE`), multi-CSV ZIP archive export, NAAC/NIRF Excel export | **PASS** |
 
+*Historical local concurrency benchmark results and verification gates: [`IRON_System_Architecture.md` → Concurrency & Verification](./IRON_System_Architecture.md#tests).*
+
 ---
 
 ## Cloudflare Deployment
 
 Deploy the full stack—**Frontend (Pages)**, **API (Pages Functions)**, **Database (D1 — 17 tables)**, **Queues + DLQ**, and the **private `IRON_NOTIFY` Worker**—with automated **GitHub → Cloudflare Pages** builds and zero secrets in Git:
 
-**[Read the Complete Cloudflare Deployment Guide (`CLOUDFLARE_DEPLOY.md`)](./CLOUDFLARE_DEPLOY.md)**
+**[Read the Complete Cloudflare Deployment Guide (`CLOUDFLARE_DEPLOY.md`)](./CLOUDFLARE_DEPLOY.md)** · **[Deployment Pipeline & Topology (`IRON_System_Architecture.md`)](./IRON_System_Architecture.md#deploy)**
 
 Quick command checklist:
 ```bash
@@ -227,7 +239,7 @@ IRON uses a restrained, WCAG AA-compliant **4-color institutional palette** pair
 - **Warm Bronze `#AA8B56`** — Restrained accents and active markers (with darkened `#765B30` for readable light-background text).
 - **Warm Ivory `#F0EBCE`** — Subtle warm panels, highlights, and soft emphasis surfaces.
 
-See [`DESIGN.md`](./DESIGN.md) for derived tokens and [`PRODUCT.md`](./PRODUCT.md) for full institutional workflows.
+See [`DESIGN.md`](./DESIGN.md) for derived tokens, [`PRODUCT.md`](./PRODUCT.md) for full institutional workflows, and [`IRON_System_Architecture.md`](./IRON_System_Architecture.md#design) for the architecture summary.
 
 ---
 
@@ -247,10 +259,9 @@ See [`DESIGN.md`](./DESIGN.md) for derived tokens and [`PRODUCT.md`](./PRODUCT.m
 │   ├── webpush.ts                 # Pure Web Crypto RFC 8291 (aes128gcm) + ES256 VAPID signer
 │   ├── tsconfig.json              # Isolated Worker TypeScript config
 │   └── wrangler.example.toml      # Queue, DLQ, D1 & Cron template (copy to gitignored wrangler.toml)
-├── scripts/
-│   └── test-concurrency.ts        # Concurrency & high-load simulation script
 ├── src/
 │   ├── components/
+│   │   ├── analytics/             # ConversionFunnel (reusable tapered SVG funnel)
 │   │   ├── auth/                  # LoginModal
 │   │   ├── common/                # Modal, ConfirmDialog, StatusBadge, PWAInstallButton, OfflineIndicator
 │   │   ├── coordinator/           # CoordinatorView (batches & assignments)
@@ -258,7 +269,7 @@ See [`DESIGN.md`](./DESIGN.md) for derived tokens and [`PRODUCT.md`](./PRODUCT.m
 │   │   ├── layout/                # Floating Header & collapsible TpoSidebar
 │   │   ├── public/                # PublicHome, NotificationRegistrationCard, DriveCard, Modals, AboutIron
 │   │   ├── reactbits/             # Reduced-motion-aware motion primitives
-│   │   └── tpo/                   # Dashboard, Drives, Students, Placements, Analytics, Expiry, Security
+│   │   └── tpo/                   # Dashboard, Drives, Students, Placements, GlobalAnalytics, DriveAnalytics, Expiry, Security
 │   ├── hooks/                     # usePWAInstall, useOnlineStatus
 │   ├── server/
 │   │   ├── crypto.ts              # PBKDF2 hashing & HMAC-SHA256 JWT helpers
@@ -278,6 +289,7 @@ See [`DESIGN.md`](./DESIGN.md) for derived tokens and [`PRODUCT.md`](./PRODUCT.m
 │   ├── index.css                  # Tailwind v4 theme & 4-color CSS variables
 │   └── main.tsx                   # React 19 entrypoint & service worker registration
 ├── .env.example                   # Environment variable template (no secrets)
+├── IRON_System_Architecture.md    # End-to-end architecture doc (ASCII diagrams, ER, API, security)
 ├── CLOUDFLARE_DEPLOY.md           # Full Pages + D1 + Queues + IRON_NOTIFY + GitHub auto-deploy guide
 ├── d1-seed.sql                    # Placeholder TPO bootstrap seed template
 ├── schema.sql                     # Authoritative fresh 17-table relational schema

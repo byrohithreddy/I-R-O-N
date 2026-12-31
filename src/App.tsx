@@ -14,6 +14,7 @@ import { TpoDrives } from './components/tpo/TpoDrives';
 import { TpoStudentMaster } from './components/tpo/TpoStudentMaster';
 import { TpoPlacedStudents } from './components/tpo/TpoPlacedStudents';
 import { TpoDriveAnalytics } from './components/tpo/TpoDriveAnalytics';
+import { TpoGlobalAnalytics } from './components/tpo/TpoGlobalAnalytics';
 import { TpoDataExpiry } from './components/tpo/TpoDataExpiry';
 import { TpoSecurity } from './components/tpo/TpoSecurity';
 import { CoordinatorView } from './components/coordinator/CoordinatorView';
@@ -296,6 +297,11 @@ export default function App() {
             )}
             {currentView === 'tpo-placements' && (
               <TpoPlacedStudents onRefresh={handleRefresh} />
+            )}
+            {currentView === 'tpo-global-analytics' && (
+              <TpoGlobalAnalytics
+                onNavigateToDrive={(dId) => handleNavigate('tpo-analytics', dId)}
+              />
             )}
             {currentView === 'tpo-analytics' && (
               <TpoDriveAnalytics
