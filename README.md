@@ -8,6 +8,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-7.0-4E6C50?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
 [![Vite](https://img.shields.io/badge/Vite-8.3-4E6C50?style=flat-square&logo=vite)](https://vite.dev/)
 [![Tailwind CSS](https://img.shields.io/badge/TailwindCSS-4.3-395144?style=flat-square&logo=tailwindcss)](https://tailwindcss.com/)
+[![Recharts](https://img.shields.io/badge/Recharts-3.11-AA8B56?style=flat-square)](https://recharts.org/)
 [![Cloudflare D1](https://img.shields.io/badge/Cloudflare-Pages%20%7C%20Workers%20%7C%20D1%20%7C%20Queues-AA8B56?style=flat-square&logo=cloudflare)](https://developers.cloudflare.com/)
 [![PWA Ready](https://img.shields.io/badge/PWA-Standalone%20%26%20Web%20Push-395144?style=flat-square)](https://web.dev/progressive-web-apps/)
 [![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/byrohithreddy/i-r-o-n?utm_source=readme&utm_medium=badge)
@@ -45,7 +46,7 @@
 
 | Layer | Technology & Entry Point | Responsibility |
 | --- | --- | --- |
-| **Frontend (Standalone PWA)** | React 19 · TypeScript 7 · Vite 8 · Tailwind CSS 4 (`src/`, `public/sw.js`, `public/manifest.webmanifest`) | Role-tailored dashboards, mobile card layouts, adaptive ETag sync, install prompts, offline awareness, and Web Push registration. |
+| **Frontend (Standalone PWA)** | React 19 · TypeScript 7 · Vite 8 · Tailwind CSS 4 · Recharts 3 (`src/`, `public/sw.js`, `public/manifest.webmanifest`) | Role-tailored dashboards, interactive global & drive analytics (Recharts + custom SVG funnel/heatmap), mobile card layouts, adaptive ETag sync, install prompts, offline awareness, and Web Push registration. |
 | **Edge API Runtime** | Cloudflare Pages Functions (`functions/api/[[route]].ts`) | Serverless REST API at `/api/*` using parameterized D1 queries, atomic `db.batch()` transactions, 24h `HttpOnly` cookie sessions, and non-blocking push dispatch. |
 | **Local API Runtime** | Node.js · Express · `node:sqlite` (`server.ts`, `src/server/routes.ts`) | Full API parity with WAL mode, PRAGMAs, PBKDF2/JWT auth, and zero-dependency `node:zlib` gzip compression for JSON > 1 KB. |
 | **Database** | Cloudflare D1 / SQLite (`schema.sql` — **17 tables**) | Single authoritative relational schema enforcing foreign keys, `CHECK` constraints, `UNIQUE` indexes, scoped sync revisions, and transactional notification outbox. |
@@ -261,7 +262,7 @@ See [`DESIGN.md`](./DESIGN.md) for derived tokens, [`PRODUCT.md`](./PRODUCT.md) 
 │   └── wrangler.example.toml      # Queue, DLQ, D1 & Cron template (copy to gitignored wrangler.toml)
 ├── src/
 │   ├── components/
-│   │   ├── analytics/             # ConversionFunnel (reusable tapered SVG funnel)
+│   │   ├── analytics/             # ConversionFunnel, HeroMetricCard & analyticsTheme (Recharts charts + SVG funnel/heatmap)
 │   │   ├── auth/                  # LoginModal
 │   │   ├── common/                # Modal, ConfirmDialog, StatusBadge, PWAInstallButton, OfflineIndicator
 │   │   ├── coordinator/           # CoordinatorView (batches & assignments)
