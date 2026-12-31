@@ -1,15 +1,46 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Area,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ComposedChart,
+  Line,
+  Pie,
+  PieChart,
+  PolarAngleAxis,
+  PolarGrid,
+  PolarRadiusAxis,
+  Radar,
+  RadarChart,
+  RadialBar,
+  RadialBarChart,
+  ResponsiveContainer,
+  Scatter,
+  ScatterChart,
+  Tooltip,
+  Treemap,
+  XAxis,
+  YAxis,
+  ZAxis,
+} from 'recharts';
+import {
+  Activity,
   ArrowUpDown,
   BarChart3,
   Briefcase,
   Calendar,
+  Compass,
   Download,
   Filter,
   Globe,
   GraduationCap,
+  Grid3x3,
   Layers,
+  LayoutGrid,
   PieChart as PieChartIcon,
+  Radar as RadarIcon,
   RotateCcw,
   Search,
   TrendingUp,
@@ -20,34 +51,21 @@ import { DriveStatus } from '../../types';
 import { ironStorage } from '../../services/storage';
 import { getIstCalendarDate } from '../../utils/date';
 import { ConversionFunnel, FunnelStage } from '../analytics/ConversionFunnel';
+import { HeroMetricCard, SparkPoint } from '../analytics/HeroMetricCard';
+import {
+  computeTrendDelta,
+  DRIVE_STATUS_COLORS,
+  GENDER_COLORS,
+  getBranchColor,
+  getHeatmapStyle,
+  IRON_PALETTE,
+  IronTooltipBox,
+  OUTCOME_COLORS,
+} from '../analytics/analyticsTheme';
 
 interface TpoGlobalAnalyticsProps {
   onNavigateToDrive: (driveId: string) => void;
 }
-
-const BRANCH_COLORS: Record<string, string> = {
-  CSE: '#395144',
-  'CSE-DS': '#4E6C50',
-  'CSE AIML': '#648063',
-  'CSE-CS': '#55705A',
-  CSIT: '#486B56',
-  ECE: '#AA8B56',
-  EEE: '#8F6F37',
-  MECH: '#A65D57',
-  CIVIL: '#607D73',
-  AERO: '#7C8E7A',
-  MBA: '#917B5C',
-  Other: '#8C968D',
-};
-
-const OUTCOME_COLORS: Record<string, string> = {
-  'Placed Offers': '#395144',
-  'Active In-Progress': '#4E6C50',
-  'On HOLD': '#AA8B56',
-  'Eliminated / Rejected': '#A65D57',
-  'Did Not Attend': '#8C968D',
-  Ineligible: '#B8C0B7',
-};
 
 const DRIVE_STATUS_OPTIONS: Array<'ALL' | DriveStatus> = [
   'ALL',
@@ -67,6 +85,14 @@ type SortField =
   | 'selected'
   | 'conversionRate'
   | 'packageNum';
+
+const CGPA_BANDS = [
+  { label: '≥ 9.0', short: '9.0+', min: 9.0, max: 10.5 },
+  { label: '8.0 – 8.9', short: '8.0–8.9', min: 8.0, max: 8.999 },
+  { label: '7.0 – 7.9', short: '7.0–7.9', min: 7.0, max: 7.999 },
+  { label: '6.0 – 6.9', short: '6.0–6.9', min: 6.0, max: 6.999 },
+  { label: '< 6.0', short: '< 6.0', min: 0, max: 5.999 },
+];
 
 /** Extract numeric LPA value from free-form strings like "12 LPA", "6.5 - 8 LPA", "₹10.2 lpa". */
 function parsePackageLpa(raw?: string): number | null {
@@ -91,82 +117,98 @@ function getStatusTextClass(status: DriveStatus): string {
   if (status === 'COMPLETED') return 'text-[#395144] font-semibold';
   if (status === 'ONGOING') return 'text-[#4E6C50] font-semibold';
   if (status === 'UPCOMING') return 'text-[#765B30] font-semibold';
-  if (status === 'CANCELLED') return 'text-[#A65D57] font-semibold';
+  if (status === 'CANCELLED') return 'text-[#8B4742] font-semibold';
   return 'text-[#525E54]';
 }
 
-function renderDonutPaths(
-  slices: Array<{ label: string; value: number; color: string }>,
-  total: number,
-  hoveredIdx: number | null,
-  onHover: (idx: number | null) => void
-) {
-  if (total === 0 || slices.length === 0) {
-    return (
-      <circle
-        cx="100"
-        cy="100"
-        r="65"
-        fill="none"
-        stroke="#DDE3DA"
-        strokeWidth="26"
-      />
-    );
-  }
-  const cx = 100;
-  const cy = 100;
-  const outerR = 78;
-  const innerR = 52;
-  let angle = -Math.PI / 2;
-
-  return slices.map((slice, idx) => {
-    const sliceAngle = (slice.value / total) * Math.PI * 2;
-    const start = angle;
-    const end = angle + sliceAngle;
-    angle = end;
-    const isHovered = hoveredIdx === idx;
-    const isDimmed = hoveredIdx !== null && !isHovered;
-
-    if (sliceAngle >= Math.PI * 2 - 0.001) {
-      return (
-        <path
-          key={slice.label}
-          d={`M ${cx - outerR} ${cy} A ${outerR} ${outerR} 0 1 0 ${cx + outerR} ${cy} A ${outerR} ${outerR} 0 1 0 ${cx - outerR} ${cy} M ${cx - innerR} ${cy} A ${innerR} ${innerR} 0 1 1 ${cx + innerR} ${cy} A ${innerR} ${innerR} 0 1 1 ${cx - innerR} ${cy} Z`}
-          fill={slice.color}
-          className="cursor-pointer transition-opacity duration-150"
-          onMouseEnter={() => onHover(idx)}
-          onMouseLeave={() => onHover(null)}
-        />
-      );
-    }
-
-    const x1 = cx + outerR * Math.cos(start);
-    const y1 = cy + outerR * Math.sin(start);
-    const x2 = cx + outerR * Math.cos(end);
-    const y2 = cy + outerR * Math.sin(end);
-    const x3 = cx + innerR * Math.cos(end);
-    const y3 = cy + innerR * Math.sin(end);
-    const x4 = cx + innerR * Math.cos(start);
-    const y4 = cy + innerR * Math.sin(start);
-    const largeArc = sliceAngle > Math.PI ? 1 : 0;
-
-    return (
-      <path
-        key={slice.label}
-        d={`M ${x1} ${y1} A ${outerR} ${outerR} 0 ${largeArc} 1 ${x2} ${y2} L ${x3} ${y3} A ${innerR} ${innerR} 0 ${largeArc} 0 ${x4} ${y4} Z`}
-        fill={slice.color}
-        className="cursor-pointer transition-all duration-150"
-        style={{
-          opacity: isDimmed ? 0.38 : 1,
-          transformOrigin: '100px 100px',
-          transform: isHovered ? 'scale(1.035)' : 'scale(1)',
-        }}
-        onMouseEnter={() => onHover(idx)}
-        onMouseLeave={() => onHover(null)}
-      />
-    );
-  });
+function formatMonthLabel(m: string): string {
+  if (m === 'Undated') return 'Undated';
+  const [yr, mo] = m.split('-');
+  const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const idx = parseInt(mo, 10) - 1;
+  return names[idx] ? `${names[idx]} '${yr.slice(2)}` : m;
 }
+
+function formatShortCompany(name: string, maxLen = 14): string {
+  if (name.length <= maxLen) return name;
+  return `${name.slice(0, maxLen - 1)}…`;
+}
+
+/** Custom SVG cell renderer for the Branch Share Treemap. */
+interface TreemapNodeProps {
+  x?: number;
+  y?: number;
+  width?: number;
+  height?: number;
+  name?: string;
+  size?: number;
+  color?: string;
+  share?: number;
+  depth?: number;
+}
+
+const BranchTreemapCell: React.FC<TreemapNodeProps> = ({
+  x = 0,
+  y = 0,
+  width = 0,
+  height = 0,
+  name,
+  size = 0,
+  color = IRON_PALETTE.forest,
+  share = 0,
+  depth = 0,
+}) => {
+  if (depth !== 1 || width < 4 || height < 4) return null;
+  const showName = width >= 46 && height >= 28;
+  const showValue = width >= 54 && height >= 46;
+  const isLightFill = color === '#CBD5C9' || color === '#F0EBCE' || color === '#C9B486';
+  const ink = isLightFill ? IRON_PALETTE.inkPrimary : '#FFFFFF';
+  const subInk = isLightFill ? IRON_PALETTE.inkSecondary : IRON_PALETTE.ivory;
+
+  return (
+    <g>
+      <rect
+        x={x + 1.5}
+        y={y + 1.5}
+        width={Math.max(0, width - 3)}
+        height={Math.max(0, height - 3)}
+        rx={6}
+        fill={color}
+        stroke="#FFFFFF"
+        strokeWidth={1.5}
+        className="transition-opacity duration-150 hover:opacity-90 cursor-pointer"
+      />
+      {showName && (
+        <text
+          x={x + 10}
+          y={y + 20}
+          fill={ink}
+          fontSize={width > 110 ? 12 : 10.5}
+          fontWeight={700}
+          fontFamily="'IBM Plex Sans', system-ui, sans-serif"
+          pointerEvents="none"
+        >
+          {name && name.length > Math.floor((width - 14) / 7)
+            ? `${name.slice(0, Math.max(3, Math.floor((width - 18) / 7)))}…`
+            : name}
+        </text>
+      )}
+      {showValue && (
+        <text
+          x={x + 10}
+          y={y + 36}
+          fill={subInk}
+          fontSize="10"
+          fontWeight={600}
+          fontFamily="'IBM Plex Mono', ui-monospace, monospace"
+          pointerEvents="none"
+        >
+          {size.toLocaleString()} ({share.toFixed(1)}%)
+        </text>
+      )}
+    </g>
+  );
+};
 
 export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
   onNavigateToDrive,
@@ -180,14 +222,21 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
 
-  // Chart interactive states
+  // Interactive chart states
   const [funnelMode, setFunnelMode] = useState<'entries' | 'unique'>('entries');
+  const [momentumMode, setMomentumMode] = useState<'volume' | 'cumulative' | 'yield'>('volume');
   const [driveChartSort, setDriveChartSort] = useState<'applied' | 'selected' | 'conversion'>('applied');
-  const [hoveredDriveBar, setHoveredDriveBar] = useState<string | null>(null);
+  const [driveChartLayout, setDriveChartLayout] = useState<'grouped' | 'stacked'>('grouped');
   const [branchMetric, setBranchMetric] = useState<'applied' | 'attended' | 'selected'>('applied');
-  const [hoveredBranchIdx, setHoveredBranchIdx] = useState<number | null>(null);
-  const [hoveredOutcomeIdx, setHoveredOutcomeIdx] = useState<number | null>(null);
-  const [hoveredMonthIdx, setHoveredMonthIdx] = useState<number | null>(null);
+  const [genderMetric, setGenderMetric] = useState<'applied' | 'selected'>('selected');
+  const [hoveredHeatCell, setHoveredHeatCell] = useState<{
+    branch: string;
+    band: string;
+    applied: number;
+    attended: number;
+    selected: number;
+    rate: number;
+  } | null>(null);
 
   // Table state
   const [matrixTab, setMatrixTab] = useState<'drives' | 'branches'>('drives');
@@ -284,9 +333,6 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
       return true;
     };
 
-    // Build participation map per driveId -> Set<studentId>
-    // A student "attended / participated" if they appeared in any batch, evaluation, round result, placement,
-    // or advanced candidate record (sourceRoundId present). Merely registering Round 1 does NOT count as attended.
     const attendedByDrive = new Map<string, Set<string>>();
     const holdByDrive = new Map<string, Set<string>>();
     const activeByDrive = new Map<string, Set<string>>();
@@ -334,7 +380,6 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
       if (c.entryStatus === 'ACTIVE') addToMapSet(activeByDrive, c.driveId, c.studentId);
     });
 
-    // Filtered applications & placements
     const filteredApps = applications.filter(
       (a) => driveIds.has(a.driveId) && studentMatchesFilter(a.studentId)
     );
@@ -348,13 +393,11 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
       addToMapSet(placedByDrive, p.driveId, p.studentId);
     });
 
-    // Unique student sets
     const uniqueAppliedSet = new Set<string>();
     const uniqueAttendedSet = new Set<string>();
     const uniquePlacedSet = new Set<string>();
     let eligibleEntries = 0;
 
-    // Outcome tallies (mutually exclusive per drive-application entry)
     let outcomePlaced = 0;
     let outcomeActive = 0;
     let outcomeHold = 0;
@@ -362,10 +405,20 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
     let outcomeNotAttended = 0;
     let outcomeIneligible = 0;
 
-    // Branch stats
     const branchStats: Record<
       string,
-      { branch: string; applied: number; eligible: number; attended: number; selected: number; drivesSet: Set<string>; cgpaSum: number; cgpaCnt: number }
+      {
+        branch: string;
+        applied: number;
+        eligible: number;
+        attended: number;
+        selected: number;
+        drivesSet: Set<string>;
+        cgpaSum: number;
+        cgpaCnt: number;
+        allCgpaSum: number;
+        allCgpaCnt: number;
+      }
     > = {};
     const ensureBranch = (branch: string) => {
       if (!branchStats[branch]) {
@@ -378,23 +431,34 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
           drivesSet: new Set(),
           cgpaSum: 0,
           cgpaCnt: 0,
+          allCgpaSum: 0,
+          allCgpaCnt: 0,
         };
       }
       return branchStats[branch];
     };
 
-    // CGPA brackets
-    const cgpaBuckets = [
-      { label: '≥ 9.0', min: 9.0, max: 10.5, applied: 0, attended: 0, selected: 0 },
-      { label: '8.0 – 8.9', min: 8.0, max: 8.999, applied: 0, attended: 0, selected: 0 },
-      { label: '7.0 – 7.9', min: 7.0, max: 7.999, applied: 0, attended: 0, selected: 0 },
-      { label: '6.0 – 6.9', min: 6.0, max: 6.999, applied: 0, attended: 0, selected: 0 },
-      { label: '< 6.0', min: 0, max: 5.999, applied: 0, attended: 0, selected: 0 },
-    ];
+    const cgpaBuckets = CGPA_BANDS.map((b) => ({
+      ...b,
+      applied: 0,
+      attended: 0,
+      selected: 0,
+    }));
     const findBucket = (cgpa: number) =>
       cgpaBuckets.find((b) => cgpa >= b.min && cgpa <= b.max) || cgpaBuckets[cgpaBuckets.length - 1];
 
-    // Gender stats
+    // Branch × CGPA Heatmap cells
+    const heatmap = new Map<string, { applied: number; attended: number; selected: number }>();
+    const bumpHeat = (branch: string, band: string, key: 'applied' | 'attended' | 'selected') => {
+      const k = `${branch}||${band}`;
+      let cell = heatmap.get(k);
+      if (!cell) {
+        cell = { applied: 0, attended: 0, selected: 0 };
+        heatmap.set(k, cell);
+      }
+      cell[key] += 1;
+    };
+
     const genderStats: Record<string, { label: string; applied: number; attended: number; selected: number }> = {};
     const ensureGender = (raw?: string) => {
       const key = (raw || '').trim().toUpperCase();
@@ -411,28 +475,31 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
       return genderStats[normalized];
     };
 
-    // Monthly timeline map (YYYY-MM)
     const monthlyMap = new Map<
       string,
-      { month: string; drives: number; applied: number; attended: number; selected: number }
+      { month: string; drives: number; applied: number; attended: number; selected: number; pkgSum: number; pkgCnt: number }
     >();
     const ensureMonth = (driveDate?: string) => {
       const m = driveDate && /^\d{4}-\d{2}/.test(driveDate) ? driveDate.slice(0, 7) : 'Undated';
       let item = monthlyMap.get(m);
       if (!item) {
-        item = { month: m, drives: 0, applied: 0, attended: 0, selected: 0 };
+        item = { month: m, drives: 0, applied: 0, attended: 0, selected: 0, pkgSum: 0, pkgCnt: 0 };
         monthlyMap.set(m, item);
       }
       return item;
     };
 
-    // Track per-drive metrics
     const driveAppCounts = new Map<string, number>();
     filteredDrives.forEach((d) => {
-      ensureMonth(d.driveDate).drives += 1;
+      const mo = ensureMonth(d.driveDate);
+      mo.drives += 1;
+      const p = parsePackageLpa(d.package);
+      if (p !== null) {
+        mo.pkgSum += p;
+        mo.pkgCnt += 1;
+      }
     });
 
-    // Aggregate per application entry
     const appPairSeen = new Set<string>();
     filteredApps.forEach((a) => {
       const pairKey = `${a.driveId}::${a.studentId}`;
@@ -463,7 +530,12 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
 
       const cgpa = s?.cgpa;
       const bucket = typeof cgpa === 'number' && !Number.isNaN(cgpa) ? findBucket(cgpa) : null;
-      if (bucket) bucket.applied += 1;
+      if (bucket && typeof cgpa === 'number') {
+        bucket.applied += 1;
+        bumpHeat(branch, bucket.short, 'applied');
+        bs.allCgpaSum += cgpa;
+        bs.allCgpaCnt += 1;
+      }
 
       const m = ensureMonth(driveMap.get(a.driveId)?.driveDate);
       m.applied += 1;
@@ -472,26 +544,21 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
         uniqueAttendedSet.add(a.studentId);
         bs.attended += 1;
         gStat.attended += 1;
-        if (bucket) bucket.attended += 1;
+        if (bucket) {
+          bucket.attended += 1;
+          bumpHeat(branch, bucket.short, 'attended');
+        }
         m.attended += 1;
       }
 
-      if (isPlaced) {
-        outcomePlaced += 1;
-      } else if (isHold) {
-        outcomeHold += 1;
-      } else if (isRejected || a.status === 'REJECTED') {
-        outcomeRejected += 1;
-      } else if (isAttended && isActive) {
-        outcomeActive += 1;
-      } else if (!isEligible) {
-        outcomeIneligible += 1;
-      } else {
-        outcomeNotAttended += 1;
-      }
+      if (isPlaced) outcomePlaced += 1;
+      else if (isHold) outcomeHold += 1;
+      else if (isRejected || a.status === 'REJECTED') outcomeRejected += 1;
+      else if (isAttended && isActive) outcomeActive += 1;
+      else if (!isEligible) outcomeIneligible += 1;
+      else outcomeNotAttended += 1;
     });
 
-    // Ensure placements count even if corresponding application wasn't synced separately
     let totalAttendedEntries = 0;
     attendedByDrive.forEach((set) => {
       totalAttendedEntries += set.size;
@@ -520,7 +587,9 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
       gStat.selected += 1;
 
       if (typeof s?.cgpa === 'number' && !Number.isNaN(s.cgpa)) {
-        findBucket(s.cgpa).selected += 1;
+        const b = findBucket(s.cgpa);
+        b.selected += 1;
+        bumpHeat(branch, b.short, 'selected');
       }
 
       const drv = driveMap.get(p.driveId);
@@ -532,13 +601,12 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
       }
     });
 
-    // Total drive-level counts (for Applications >= Attended >= Selected consistency)
     const totalApplications = filteredApps.length;
-    const totalAttended = Math.min(totalAttendedEntries, Math.max(totalAttendedEntries, 0));
+    const totalAttended = totalAttendedEntries;
     const totalSelected = filteredPlacements.length;
 
-    // Package distribution buckets across filtered drives & offers
-    const pkgBuckets = [
+    // Package distribution buckets with cumulative offer share %
+    const pkgBucketsRaw = [
       { label: '< 4 LPA', min: 0, max: 3.999, drives: 0, offers: 0 },
       { label: '4 – 7 LPA', min: 4, max: 6.999, drives: 0, offers: 0 },
       { label: '7 – 10 LPA', min: 7, max: 9.999, drives: 0, offers: 0 },
@@ -550,9 +618,9 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
       const val = parsePackageLpa(d.package);
       const b =
         val === null
-          ? pkgBuckets[pkgBuckets.length - 1]
-          : pkgBuckets.find((pb) => pb.min >= 0 && val >= pb.min && val <= pb.max) ||
-            pkgBuckets[pkgBuckets.length - 1];
+          ? pkgBucketsRaw[pkgBucketsRaw.length - 1]
+          : pkgBucketsRaw.find((pb) => pb.min >= 0 && val >= pb.min && val <= pb.max) ||
+            pkgBucketsRaw[pkgBucketsRaw.length - 1];
       b.drives += 1;
     });
     filteredPlacements.forEach((p) => {
@@ -560,10 +628,20 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
       const val = parsePackageLpa(p.package || drv?.package);
       const b =
         val === null
-          ? pkgBuckets[pkgBuckets.length - 1]
-          : pkgBuckets.find((pb) => pb.min >= 0 && val >= pb.min && val <= pb.max) ||
-            pkgBuckets[pkgBuckets.length - 1];
+          ? pkgBucketsRaw[pkgBucketsRaw.length - 1]
+          : pkgBucketsRaw.find((pb) => pb.min >= 0 && val >= pb.min && val <= pb.max) ||
+            pkgBucketsRaw[pkgBucketsRaw.length - 1];
       b.offers += 1;
+    });
+    const totalOffersCount = pkgBucketsRaw.reduce((sum, b) => sum + b.offers, 0);
+    let runningOffers = 0;
+    const pkgBuckets = pkgBucketsRaw.map((b) => {
+      runningOffers += b.offers;
+      return {
+        ...b,
+        cumOfferPct:
+          totalOffersCount > 0 ? Number(((runningOffers / totalOffersCount) * 100).toFixed(1)) : 0,
+      };
     });
 
     const avgPackage =
@@ -587,8 +665,11 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
             return drivePkgs.length > 0 ? Math.max(...drivePkgs) : null;
           })();
 
-    // Round-type pass rates from finalized roundResults
-    const roundTypeMap = new Map<string, { type: string; evaluated: number; selected: number; hold: number; rejected: number }>();
+    // Round-type 100% stacked rates
+    const roundTypeMap = new Map<
+      string,
+      { type: string; evaluated: number; selected: number; hold: number; rejected: number }
+    >();
     roundResults.forEach((rr) => {
       if (!driveIds.has(rr.driveId)) return;
       if (!studentMatchesFilter(rr.studentId)) return;
@@ -604,9 +685,16 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
       else if (rr.result === 'HOLD') item.hold += 1;
       else item.rejected += 1;
     });
-    const roundTypeStats = Array.from(roundTypeMap.values()).sort((a, b) => b.evaluated - a.evaluated);
+    const roundTypeStats = Array.from(roundTypeMap.values())
+      .map((rt) => ({
+        ...rt,
+        passPct: rt.evaluated > 0 ? Number(((rt.selected / rt.evaluated) * 100).toFixed(1)) : 0,
+        holdPct: rt.evaluated > 0 ? Number(((rt.hold / rt.evaluated) * 100).toFixed(1)) : 0,
+        rejectPct: rt.evaluated > 0 ? Number(((rt.rejected / rt.evaluated) * 100).toFixed(1)) : 0,
+      }))
+      .sort((a, b) => b.evaluated - a.evaluated);
 
-    // Per-drive table rows
+    // Per-drive table & chart rows
     const driveRows = filteredDrives.map((d) => {
       const applied = driveAppCounts.get(d.id) || 0;
       const attended = attendedByDrive.get(d.id)?.size || 0;
@@ -618,17 +706,22 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
         placedCgpas.length > 0
           ? placedCgpas.reduce((a, b) => a + b, 0) / placedCgpas.length
           : null;
+      const pkgVal = parsePackageLpa(d.package);
       return {
         id: d.id,
         companyName: d.companyName,
+        shortName: formatShortCompany(d.companyName, 14),
         jobRole: d.jobRole,
         driveDate: d.driveDate || '',
         status: d.status,
         packageLabel: d.package || '—',
-        packageNum: parsePackageLpa(d.package) ?? -1,
+        packageNum: pkgVal ?? -1,
+        packageVal: pkgVal,
         applied,
         attended,
         selected,
+        notAttended: Math.max(0, applied - attended),
+        attendedNotSelected: Math.max(0, attended - selected),
         attendanceRate: applied > 0 ? (attended / applied) * 100 : 0,
         conversionRate: applied > 0 ? (selected / applied) * 100 : 0,
         offerYieldFromAttended: attended > 0 ? (selected / attended) * 100 : 0,
@@ -645,9 +738,45 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
       { label: 'Ineligible', value: outcomeIneligible, color: OUTCOME_COLORS['Ineligible'] },
     ].filter((s) => s.value > 0);
 
-    const monthlyTrend = Array.from(monthlyMap.values()).sort((a, b) =>
-      a.month.localeCompare(b.month)
-    );
+    // Sort monthly trend & compute cumulative totals and yield %
+    let cumApplied = 0;
+    let cumAttended = 0;
+    let cumSelected = 0;
+    const monthlyTrend = Array.from(monthlyMap.values())
+      .sort((a, b) => {
+        if (a.month === 'Undated') return 1;
+        if (b.month === 'Undated') return -1;
+        return a.month.localeCompare(b.month);
+      })
+      .map((m) => {
+        cumApplied += m.applied;
+        cumAttended += m.attended;
+        cumSelected += m.selected;
+        const avgPkg = m.pkgCnt > 0 ? Number((m.pkgSum / m.pkgCnt).toFixed(2)) : 0;
+        const yieldPct = m.applied > 0 ? Number(((m.selected / m.applied) * 100).toFixed(1)) : 0;
+        const turnoutPct = m.applied > 0 ? Number(((m.attended / m.applied) * 100).toFixed(1)) : 0;
+        return {
+          ...m,
+          label: formatMonthLabel(m.month),
+          cumApplied,
+          cumAttended,
+          cumSelected,
+          avgPkg,
+          yieldPct,
+          turnoutPct,
+        };
+      });
+
+    // Chronological drive series (fallback for hero sparklines when < 2 distinct months exist)
+    const chronologicalDrives = [...driveRows]
+      .sort((a, b) => {
+        if (!a.driveDate && b.driveDate) return 1;
+        if (a.driveDate && !b.driveDate) return -1;
+        return a.driveDate.localeCompare(b.driveDate);
+      })
+      .slice(-10);
+
+    const branchList = Object.values(branchStats).sort((a, b) => b.applied - a.applied);
 
     return {
       filteredDrives,
@@ -664,14 +793,19 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
       avgPackage,
       maxPackage,
       hasOfferPackages: offerPackages.length > 0,
-      branchList: Object.values(branchStats).sort((a, b) => b.applied - a.applied),
-      cgpaBuckets,
+      branchList,
+      cgpaBuckets: cgpaBuckets.map((b) => ({
+        ...b,
+        yieldPct: b.applied > 0 ? Number(((b.selected / b.applied) * 100).toFixed(1)) : 0,
+      })),
+      heatmap,
       genderList: Object.values(genderStats).filter((g) => g.applied > 0 || g.selected > 0),
       pkgBuckets,
       roundTypeStats,
       outcomeSlices,
       outcomeTotal: outcomeSlices.reduce((s, x) => s + x.value, 0),
       monthlyTrend,
+      chronologicalDrives,
       driveRows,
     };
   }, [
@@ -694,6 +828,61 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
     dateTo,
   ]);
 
+  // Hero KPI Sparkline Series (prefer real monthly buckets; fall back to chronological drives when < 2 months)
+  const heroTrends = useMemo(() => {
+    const datedMonths = analytics.monthlyTrend.filter((m) => m.month !== 'Undated');
+    const useMonthly = datedMonths.length >= 2;
+
+    const drivesSeries: SparkPoint[] = useMonthly
+      ? datedMonths.map((m) => ({ label: m.label, value: m.drives }))
+      : analytics.chronologicalDrives.map((_, i) => ({
+          label: `Drive #${i + 1}`,
+          value: i + 1,
+        }));
+
+    const appliedSeries: SparkPoint[] = useMonthly
+      ? datedMonths.map((m) => ({ label: m.label, value: m.applied }))
+      : analytics.chronologicalDrives.map((d) => ({ label: d.shortName, value: d.applied }));
+
+    const attendedSeries: SparkPoint[] = useMonthly
+      ? datedMonths.map((m) => ({ label: m.label, value: m.attended }))
+      : analytics.chronologicalDrives.map((d) => ({ label: d.shortName, value: d.attended }));
+
+    const selectedSeries: SparkPoint[] = useMonthly
+      ? datedMonths.map((m) => ({ label: m.label, value: m.selected }))
+      : analytics.chronologicalDrives.map((d) => ({ label: d.shortName, value: d.selected }));
+
+    const yieldSeries: SparkPoint[] = useMonthly
+      ? datedMonths.map((m) => ({ label: m.label, value: m.yieldPct }))
+      : analytics.chronologicalDrives.map((d) => ({
+          label: d.shortName,
+          value: Number(d.conversionRate.toFixed(1)),
+        }));
+
+    const pkgSeries: SparkPoint[] = useMonthly
+      ? datedMonths
+          .filter((m) => m.avgPkg > 0)
+          .map((m) => ({ label: m.label, value: m.avgPkg }))
+      : analytics.chronologicalDrives
+          .filter((d) => d.packageVal !== null)
+          .map((d) => ({ label: d.shortName, value: Number((d.packageVal || 0).toFixed(2)) }));
+
+    return {
+      drives: { series: drivesSeries, delta: computeTrendDelta(drivesSeries.map((p) => p.value)) },
+      applied: { series: appliedSeries, delta: computeTrendDelta(appliedSeries.map((p) => p.value)) },
+      attended: { series: attendedSeries, delta: computeTrendDelta(attendedSeries.map((p) => p.value)) },
+      selected: { series: selectedSeries, delta: computeTrendDelta(selectedSeries.map((p) => p.value)) },
+      yield: {
+        series: yieldSeries,
+        delta: computeTrendDelta(yieldSeries.map((p) => p.value), '%'),
+      },
+      pkg: {
+        series: pkgSeries,
+        delta: computeTrendDelta(pkgSeries.map((p) => p.value), ' LPA'),
+      },
+    };
+  }, [analytics.monthlyTrend, analytics.chronologicalDrives]);
+
   // Global Funnel Stages: Total Applications -> Students Attended -> Final Selected
   const funnelStages: FunnelStage[] = useMemo(() => {
     const applied = funnelMode === 'entries' ? analytics.totalApplications : analytics.uniqueApplied;
@@ -709,48 +898,117 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
             ? `${analytics.eligibleEntries.toLocaleString()} eligible`
             : `across ${analytics.totalDrives} drives`,
         count: applied,
-        color: '#395144',
+        color: IRON_PALETTE.forest,
       },
       {
         id: 'global-attended',
         label: 'Students Attended',
         sublabel: 'Participated in rounds',
         count: attended,
-        color: '#4E6C50',
+        color: IRON_PALETTE.moss,
       },
       {
         id: 'global-selected',
         label: 'Final Selected',
-        sublabel:
-          funnelMode === 'entries' ? 'Total offers made' : 'Unique students placed',
+        sublabel: funnelMode === 'entries' ? 'Total offers made' : 'Unique students placed',
         count: selected,
-        color: '#AA8B56',
+        color: IRON_PALETTE.bronze,
       },
     ];
   }, [analytics, funnelMode]);
 
-  // Branch donut slices
-  const branchSlices = useMemo(() => {
-    return analytics.branchList
-      .map((b) => ({
-        label: b.branch,
-        value:
+  // Scatter / Bubble data: Package LPA vs Selection Yield %
+  const scatterData = useMemo(() => {
+    return analytics.driveRows
+      .filter((d) => d.packageVal !== null && d.applied > 0)
+      .map((d) => ({
+        id: d.id,
+        companyName: d.companyName,
+        jobRole: d.jobRole,
+        status: d.status,
+        x: Number((d.packageVal || 0).toFixed(2)),
+        y: Number(d.conversionRate.toFixed(1)),
+        z: Math.max(1, d.applied),
+        applied: d.applied,
+        attended: d.attended,
+        selected: d.selected,
+        color: DRIVE_STATUS_COLORS[d.status],
+      }));
+  }, [analytics.driveRows]);
+
+  // Radial Bar outcome data (reverse so highest ring sits cleanly on outside)
+  const radialOutcomeData = useMemo(() => {
+    const maxVal = Math.max(...analytics.outcomeSlices.map((s) => s.value), 1);
+    return [...analytics.outcomeSlices]
+      .reverse()
+      .map((s) => ({
+        name: s.label,
+        value: s.value,
+        pct: analytics.outcomeTotal > 0 ? Number(((s.value / analytics.outcomeTotal) * 100).toFixed(1)) : 0,
+        fill: s.color,
+        ratio: (s.value / maxVal) * 100,
+      }));
+  }, [analytics.outcomeSlices, analytics.outcomeTotal]);
+
+  // Treemap branch data
+  const branchTreemapData = useMemo(() => {
+    const raw = analytics.branchList
+      .map((b, idx) => ({
+        name: b.branch,
+        size:
           branchMetric === 'applied'
             ? b.applied
             : branchMetric === 'attended'
             ? b.attended
             : b.selected,
-        color: BRANCH_COLORS[b.branch] || BRANCH_COLORS.Other,
+        applied: b.applied,
+        attended: b.attended,
+        selected: b.selected,
+        color: getBranchColor(b.branch, idx),
       }))
-      .filter((s) => s.value > 0);
+      .filter((item) => item.size > 0);
+    const total = raw.reduce((sum, x) => sum + x.size, 0);
+    return {
+      total,
+      nodes: raw.map((item) => ({
+        ...item,
+        share: total > 0 ? (item.size / total) * 100 : 0,
+      })),
+    };
   }, [analytics.branchList, branchMetric]);
 
-  const branchSliceTotal = useMemo(
-    () => branchSlices.reduce((sum, s) => sum + s.value, 0),
-    [branchSlices]
-  );
+  // Radar chart comparing top 4 branches across 4 normalized dimensions (0-100)
+  const radarData = useMemo(() => {
+    const topBranches = analytics.branchList.slice(0, 4);
+    const dims = [
+      { key: 'turnout', label: 'Turnout %' },
+      { key: 'eligibility', label: 'Eligibility %' },
+      { key: 'yield', label: 'Selection Yield' },
+      { key: 'cgpa', label: 'CGPA Index' },
+    ] as const;
 
-  // Drive comparison bar chart (top 8 drives by selected sort metric)
+    const rows = dims.map((dim) => {
+      const point: Record<string, string | number> = { metric: dim.label };
+      topBranches.forEach((b) => {
+        if (dim.key === 'turnout') {
+          point[b.branch] = b.applied > 0 ? Number(((b.attended / b.applied) * 100).toFixed(1)) : 0;
+        } else if (dim.key === 'eligibility') {
+          point[b.branch] = b.applied > 0 ? Number(((b.eligible / b.applied) * 100).toFixed(1)) : 0;
+        } else if (dim.key === 'yield') {
+          // Scale selection yield gently so differences are crisp while displaying real % in tooltip
+          point[b.branch] = b.applied > 0 ? Number(((b.selected / b.applied) * 100).toFixed(1)) : 0;
+        } else {
+          const avg = b.allCgpaCnt > 0 ? b.allCgpaSum / b.allCgpaCnt : 0;
+          point[b.branch] = Number((avg * 10).toFixed(1));
+        }
+      });
+      return point;
+    });
+
+    return { branches: topBranches, rows };
+  }, [analytics.branchList]);
+
+  // Drive comparison bar chart (top 8 drives)
   const comparisonDrives = useMemo(() => {
     const list = [...analytics.driveRows];
     list.sort((a, b) => {
@@ -760,6 +1018,46 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
     });
     return list.slice(0, 8);
   }, [analytics.driveRows, driveChartSort]);
+
+  // Gender donut data
+  const genderDonutData = useMemo(() => {
+    return analytics.genderList
+      .map((g) => ({
+        name: g.label,
+        value: genderMetric === 'applied' ? g.applied : g.selected,
+        applied: g.applied,
+        attended: g.attended,
+        selected: g.selected,
+        yieldPct: g.applied > 0 ? (g.selected / g.applied) * 100 : 0,
+        color: GENDER_COLORS[g.label] || IRON_PALETTE.sage,
+      }))
+      .filter((d) => d.value > 0);
+  }, [analytics.genderList, genderMetric]);
+
+  const genderDonutTotal = useMemo(
+    () => genderDonutData.reduce((s, x) => s + x.value, 0),
+    [genderDonutData]
+  );
+
+  // Top 6 branches for Heatmap matrix
+  const heatmapBranches = useMemo(
+    () => analytics.branchList.slice(0, 7).map((b) => b.branch),
+    [analytics.branchList]
+  );
+
+  const heatmapMaxYield = useMemo(() => {
+    let max = 0;
+    heatmapBranches.forEach((br) => {
+      CGPA_BANDS.forEach((band) => {
+        const cell = analytics.heatmap.get(`${br}||${band.short}`);
+        if (cell && cell.applied > 0) {
+          const r = (cell.selected / cell.applied) * 100;
+          if (r > max) max = r;
+        }
+      });
+    });
+    return Math.max(max, 25);
+  }, [heatmapBranches, analytics.heatmap]);
 
   // Sorted table rows
   const sortedDriveRows = useMemo(() => {
@@ -837,32 +1135,16 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
     analytics.totalApplications > 0
       ? ((analytics.totalAttended / analytics.totalApplications) * 100).toFixed(1)
       : '0.0';
-  const overallConversionPct =
+  const overallConversionNum =
     analytics.totalApplications > 0
-      ? ((analytics.totalSelected / analytics.totalApplications) * 100).toFixed(1)
-      : '0.0';
+      ? (analytics.totalSelected / analytics.totalApplications) * 100
+      : 0;
   const attendedConversionPct =
     analytics.totalAttended > 0
       ? ((analytics.totalSelected / analytics.totalAttended) * 100).toFixed(1)
       : '0.0';
 
-  const maxComparisonVal = Math.max(
-    ...comparisonDrives.map((d) => Math.max(d.applied, d.attended, d.selected)),
-    1
-  );
-  const maxPkgCount = Math.max(
-    ...analytics.pkgBuckets.map((b) => Math.max(b.offers, b.drives)),
-    1
-  );
-  const maxCgpaCount = Math.max(...analytics.cgpaBuckets.map((b) => b.applied), 1);
-
-  const formatMonthLabel = (m: string) => {
-    if (m === 'Undated') return 'Undated';
-    const [yr, mo] = m.split('-');
-    const names = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    const idx = parseInt(mo, 10) - 1;
-    return names[idx] ? `${names[idx]} '${yr.slice(2)}` : m;
-  };
+  const statusLegendList: DriveStatus[] = ['COMPLETED', 'ONGOING', 'UPCOMING', 'CANCELLED', 'DRAFT'];
 
   return (
     <div className="space-y-5">
@@ -917,16 +1199,27 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
 
       {/* Unified Filter Toolbar */}
       <div className="iron-card p-3.5 sm:p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-1.5 font-semibold text-[#395144]">
             <Filter className="h-3.5 w-3.5 text-[#4E6C50]" />
             <span>Filter scope</span>
           </div>
-          {activeFilterCount > 0 && (
-            <span className="font-mono text-[11px] text-[#765B30]">
-              {activeFilterCount} active {activeFilterCount === 1 ? 'filter' : 'filters'}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#525E54]">
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-[2px] bg-[#395144]" /> Positive / Growth
             </span>
-          )}
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-[2px] bg-[#AA8B56]" /> Offers / Watch
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="h-2 w-2 rounded-[2px] bg-[#A65D57]" /> Drop / Falling
+            </span>
+            {activeFilterCount > 0 && (
+              <span className="font-mono text-[#765B30] font-semibold">
+                · {activeFilterCount} active
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs">
@@ -1050,79 +1343,79 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
         </div>
       ) : (
         <>
-          {/* KPI Strip (6 Single-Elevation Cards) */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            <div className="iron-card p-3.5">
-              <span className="text-xs text-[#525E54] block">Total Drives</span>
-              <span className="mt-1 block font-mono tabular-nums text-2xl font-bold text-[#395144]">
-                {analytics.totalDrives}
-              </span>
-              <span className="mt-0.5 block text-[11px] text-[#525E54] font-mono tabular-nums">
-                {analytics.activeDrives} active · {analytics.completedDrives} done
-              </span>
-            </div>
+          {/* Hero Strip: 6 Interactive KPI Trend Cards (Area, Bar, Line, Radial Arc Gauge) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+            <HeroMetricCard
+              title="Total Drives"
+              value={analytics.totalDrives.toString()}
+              metaText={`${analytics.activeDrives} active · ${analytics.completedDrives} done`}
+              delta={heroTrends.drives.delta}
+              variant="area"
+              series={heroTrends.drives.series}
+              accentColor={IRON_PALETTE.forest}
+            />
 
-            <div className="iron-card p-3.5">
-              <span className="text-xs text-[#525E54] block">Total Applications</span>
-              <span className="mt-1 block font-mono tabular-nums text-2xl font-bold text-[#395144]">
-                {analytics.totalApplications.toLocaleString()}
-              </span>
-              <span className="mt-0.5 block text-[11px] text-[#525E54] font-mono tabular-nums">
-                {analytics.uniqueApplied.toLocaleString()} unique · {analytics.eligibleEntries.toLocaleString()} elig.
-              </span>
-            </div>
+            <HeroMetricCard
+              title="Total Applications"
+              value={analytics.totalApplications.toLocaleString()}
+              metaText={`${analytics.uniqueApplied.toLocaleString()} unique · ${analytics.eligibleEntries.toLocaleString()} elig.`}
+              delta={heroTrends.applied.delta}
+              variant="area"
+              series={heroTrends.applied.series}
+              accentColor={IRON_PALETTE.sage}
+            />
 
-            <div className="iron-card p-3.5">
-              <span className="text-xs text-[#525E54] block">Students Attended</span>
-              <span className="mt-1 block font-mono tabular-nums text-2xl font-bold text-[#4E6C50]">
-                {analytics.totalAttended.toLocaleString()}
-              </span>
-              <span className="mt-0.5 block text-[11px] text-[#525E54] font-mono tabular-nums">
-                {attendancePct}% turnout · {analytics.uniqueAttended.toLocaleString()} unique
-              </span>
-            </div>
+            <HeroMetricCard
+              title="Students Attended"
+              value={analytics.totalAttended.toLocaleString()}
+              metaText={`${attendancePct}% turnout · ${analytics.uniqueAttended.toLocaleString()} unique`}
+              delta={heroTrends.attended.delta}
+              variant="bar"
+              series={heroTrends.attended.series}
+              accentColor={IRON_PALETTE.moss}
+            />
 
-            <div className="iron-card p-3.5">
-              <span className="text-xs text-[#525E54] block">Final Selected</span>
-              <span className="mt-1 block font-mono tabular-nums text-2xl font-bold text-[#395144]">
-                {analytics.totalSelected.toLocaleString()}
-              </span>
-              <span className="mt-0.5 block text-[11px] text-[#765B30] font-mono tabular-nums">
-                {analytics.uniquePlaced.toLocaleString()} unique placed
-              </span>
-            </div>
+            <HeroMetricCard
+              title="Final Selected"
+              value={analytics.totalSelected.toLocaleString()}
+              metaText={`${analytics.uniquePlaced.toLocaleString()} unique placed`}
+              delta={heroTrends.selected.delta}
+              variant="line"
+              series={heroTrends.selected.series}
+              accentColor={IRON_PALETTE.bronze}
+            />
 
-            <div className="iron-card p-3.5">
-              <span className="text-xs text-[#525E54] block">Selection Yield</span>
-              <span className="mt-1 block font-mono tabular-nums text-2xl font-bold text-[#395144]">
-                {overallConversionPct}%
-              </span>
-              <span className="mt-0.5 block text-[11px] text-[#525E54] font-mono tabular-nums">
-                {attendedConversionPct}% of attended
-              </span>
-            </div>
+            <HeroMetricCard
+              title="Selection Yield"
+              value={overallConversionNum.toFixed(1)}
+              unit="%"
+              metaText={`${attendedConversionPct}% of attended`}
+              delta={heroTrends.yield.delta}
+              variant="gauge"
+              gaugePct={overallConversionNum}
+              gaugeLabel={`${overallConversionNum.toFixed(1)}%`}
+            />
 
-            <div className="iron-card p-3.5">
-              <span className="text-xs text-[#525E54] block">
-                {analytics.hasOfferPackages ? 'Avg Offer Package' : 'Avg Drive Package'}
-              </span>
-              <span className="mt-1 block font-mono tabular-nums text-2xl font-bold text-[#765B30]">
-                {analytics.avgPackage !== null ? `${analytics.avgPackage.toFixed(1)}` : '—'}
-                {analytics.avgPackage !== null && (
-                  <span className="ml-1 text-xs font-semibold text-[#525E54]">LPA</span>
-                )}
-              </span>
-              <span className="mt-0.5 block text-[11px] text-[#525E54] font-mono tabular-nums">
-                {analytics.maxPackage !== null
-                  ? `Highest: ${analytics.maxPackage.toFixed(1)} LPA`
-                  : 'No LPA values listed'}
-              </span>
-            </div>
+            <HeroMetricCard
+              title={analytics.hasOfferPackages ? 'Avg Offer Package' : 'Avg Drive Package'}
+              value={analytics.avgPackage !== null ? analytics.avgPackage.toFixed(1) : '—'}
+              unit={analytics.avgPackage !== null ? 'LPA' : undefined}
+              metaText={
+                analytics.maxPackage !== null
+                  ? `Max: ${analytics.maxPackage.toFixed(1)} LPA`
+                  : 'No LPA listed'
+              }
+              delta={heroTrends.pkg.delta}
+              variant="line"
+              series={heroTrends.pkg.series}
+              accentColor={IRON_PALETTE.burnishedGold}
+              valueFormatter={(v) => `${v.toFixed(1)} LPA`}
+            />
           </div>
 
-          {/* Row 1: Global Conversion Funnel + Drive-by-Drive Comparison */}
+          {/* Row 1: Tapered Global Funnel + Package vs Yield Bubble Scatter Matrix */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-            {/* Global Funnel Card */}
+            {/* Global Conversion Funnel */}
             <div className="lg:col-span-6 iron-card p-5 flex flex-col justify-between gap-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -1169,33 +1462,144 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
               </div>
             </div>
 
-            {/* Drive Comparison Grouped Bar Chart */}
-            <div className="lg:col-span-6 iron-card p-5 flex flex-col gap-4">
+            {/* Bubble Scatter Chart: Package LPA vs Selection Yield % */}
+            <div className="lg:col-span-6 iron-card p-5 flex flex-col gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
+                    <Compass className="h-4 w-4 text-[#AA8B56]" />
+                    <span>Package vs. Selection Yield Matrix</span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-[#525E54]">
+                    Bubble size = applications · click any bubble to open drive analytics.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#525E54]">
+                {statusLegendList.map((st) => (
+                  <span key={st} className="inline-flex items-center gap-1">
+                    <span
+                      className="h-2 w-2 rounded-full"
+                      style={{ backgroundColor: DRIVE_STATUS_COLORS[st] }}
+                    />
+                    {st.charAt(0) + st.slice(1).toLowerCase()}
+                  </span>
+                ))}
+              </div>
+
+              {scatterData.length === 0 ? (
+                <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-[#DDE3DA] bg-[#F9FAF7] py-16 text-xs text-[#525E54]">
+                  Add package values (LPA) to drives with applications to plot this matrix.
+                </div>
+              ) : (
+                <div className="h-[250px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <ScatterChart margin={{ top: 12, right: 16, bottom: 18, left: 0 }}>
+                      <CartesianGrid stroke="#EEF1EC" strokeDasharray="3 3" />
+                      <XAxis
+                        type="number"
+                        dataKey="x"
+                        name="Package"
+                        unit=" LPA"
+                        tick={{ fill: '#525E54', fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' }}
+                        stroke="#DDE3DA"
+                        label={{
+                          value: 'Package (LPA)',
+                          position: 'insideBottom',
+                          offset: -10,
+                          fill: '#525E54',
+                          fontSize: 10,
+                        }}
+                      />
+                      <YAxis
+                        type="number"
+                        dataKey="y"
+                        name="Yield"
+                        unit="%"
+                        tick={{ fill: '#525E54', fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' }}
+                        stroke="#DDE3DA"
+                        width={42}
+                      />
+                      <ZAxis type="number" dataKey="z" range={[70, 560]} name="Applications" />
+                      <Tooltip
+                        cursor={{ stroke: '#C3CEC0', strokeDasharray: '3 3' }}
+                        content={({ active, payload }) => {
+                          if (!active || !payload?.length) return null;
+                          const d = payload[0]?.payload as (typeof scatterData)[number];
+                          return (
+                            <IronTooltipBox
+                              title={d.companyName}
+                              subtitle={`${d.jobRole} · ${d.status.charAt(0) + d.status.slice(1).toLowerCase()}`}
+                              rows={[
+                                { label: 'Package', value: `${d.x.toFixed(1)} LPA`, color: IRON_PALETTE.bronze },
+                                { label: 'Applied', value: d.applied.toLocaleString(), color: IRON_PALETTE.softSage },
+                                { label: 'Attended', value: d.attended.toLocaleString(), color: IRON_PALETTE.moss },
+                                { label: 'Selected', value: d.selected.toLocaleString(), color: IRON_PALETTE.forest },
+                                { label: 'Yield %', value: `${d.y.toFixed(1)}%` },
+                              ]}
+                            />
+                          );
+                        }}
+                      />
+                      <Scatter
+                        data={scatterData}
+                        onClick={(node) => {
+                          const driveId = (node as unknown as { id?: string })?.id;
+                          if (driveId) onNavigateToDrive(driveId);
+                        }}
+                        className="cursor-pointer"
+                      >
+                        {scatterData.map((entry) => (
+                          <Cell
+                            key={entry.id}
+                            fill={entry.color}
+                            fillOpacity={0.82}
+                            stroke="#FFFFFF"
+                            strokeWidth={1.5}
+                          />
+                        ))}
+                      </Scatter>
+                    </ScatterChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Row 2: Monthly Recruitment Momentum (Area+Bar+Line Combo) + Outcome Radial Rings */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            {/* Monthly Momentum ComposedChart */}
+            <div className="lg:col-span-7 iron-card p-5 flex flex-col gap-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
-                    <BarChart3 className="h-4 w-4 text-[#4E6C50]" />
-                    <span>Drive Comparison</span>
+                    <TrendingUp className="h-4 w-4 text-[#4E6C50]" />
+                    <span>Monthly Recruitment Momentum</span>
                   </div>
                   <p className="mt-0.5 text-xs text-[#525E54]">
-                    Top {comparisonDrives.length} drives · click any row to open drive analytics.
+                    {momentumMode === 'volume'
+                      ? 'Applications (area), attendance (bars), and offers (line) over time.'
+                      : momentumMode === 'cumulative'
+                      ? 'Running cumulative growth across applications, attendance, and selections.'
+                      : 'Monthly turnout % and selection yield % trajectory.'}
                   </p>
                 </div>
 
                 <div className="inline-flex rounded-lg bg-[#EEF1EC] p-0.5 text-xs shrink-0">
                   {(
                     [
-                      { id: 'applied', label: 'Applied' },
-                      { id: 'selected', label: 'Selected' },
-                      { id: 'conversion', label: 'Yield %' },
+                      { id: 'volume', label: 'Volume' },
+                      { id: 'cumulative', label: 'Cumulative' },
+                      { id: 'yield', label: 'Yield %' },
                     ] as const
                   ).map((opt) => (
                     <button
                       key={opt.id}
                       type="button"
-                      onClick={() => setDriveChartSort(opt.id)}
+                      onClick={() => setMomentumMode(opt.id)}
                       className={`rounded-md px-2.5 py-1 font-medium whitespace-nowrap transition-colors ${
-                        driveChartSort === opt.id
+                        momentumMode === opt.id
                           ? 'bg-white font-semibold text-[#395144] shadow-2xs'
                           : 'text-[#525E54] hover:text-[#1F2B24]'
                       }`}
@@ -1206,88 +1610,290 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                 </div>
               </div>
 
-              {/* Legend */}
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#525E54]">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-[2px] bg-[#C3CEC0]" /> Applied
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-[2px] bg-[#4E6C50]" /> Attended
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="h-2.5 w-2.5 rounded-[2px] bg-[#AA8B56]" /> Selected
-                </span>
+              {analytics.monthlyTrend.length === 0 ? (
+                <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-[#DDE3DA] bg-[#F9FAF7] py-16 text-xs text-[#525E54]">
+                  No dated drives available yet.
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#525E54]">
+                    {momentumMode === 'yield' ? (
+                      <>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2.5 w-2.5 rounded-[2px] bg-[#4E6C50]" /> Turnout %
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2.5 w-2.5 rounded-[2px] bg-[#AA8B56]" /> Selection Yield %
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2.5 w-2.5 rounded-[2px] bg-[#9EB3A0]" /> Applied
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2.5 w-2.5 rounded-[2px] bg-[#4E6C50]" /> Attended
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="h-2.5 w-2.5 rounded-[2px] bg-[#AA8B56]" /> Selected
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="h-[250px] w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <ComposedChart
+                        data={analytics.monthlyTrend}
+                        margin={{ top: 10, right: 16, left: -8, bottom: 4 }}
+                      >
+                        <defs>
+                          <linearGradient id="appliedAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor={IRON_PALETTE.softSage} stopOpacity={0.42} />
+                            <stop offset="100%" stopColor={IRON_PALETTE.softSage} stopOpacity={0.04} />
+                          </linearGradient>
+                          <linearGradient id="cumAppliedGrad" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor={IRON_PALETTE.forest} stopOpacity={0.22} />
+                            <stop offset="100%" stopColor={IRON_PALETTE.forest} stopOpacity={0.02} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid stroke="#EEF1EC" vertical={false} />
+                        <XAxis
+                          dataKey="label"
+                          tick={{ fill: '#525E54', fontSize: 10.5 }}
+                          stroke="#DDE3DA"
+                        />
+                        <YAxis
+                          tick={{ fill: '#525E54', fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' }}
+                          stroke="none"
+                          unit={momentumMode === 'yield' ? '%' : ''}
+                        />
+                        <Tooltip
+                          content={({ active, payload }) => {
+                            if (!active || !payload?.length) return null;
+                            const m = payload[0]?.payload as (typeof analytics.monthlyTrend)[number];
+                            if (momentumMode === 'volume') {
+                              return (
+                                <IronTooltipBox
+                                  title={m.label}
+                                  subtitle={`${m.drives} ${m.drives === 1 ? 'drive' : 'drives'}`}
+                                  rows={[
+                                    { label: 'Applied', value: m.applied.toLocaleString(), color: IRON_PALETTE.softSage },
+                                    { label: 'Attended', value: m.attended.toLocaleString(), color: IRON_PALETTE.moss },
+                                    { label: 'Selected', value: m.selected.toLocaleString(), color: IRON_PALETTE.bronze },
+                                    { label: 'Yield %', value: `${m.yieldPct}%` },
+                                  ]}
+                                />
+                              );
+                            }
+                            if (momentumMode === 'cumulative') {
+                              return (
+                                <IronTooltipBox
+                                  title={`Through ${m.label}`}
+                                  rows={[
+                                    { label: 'Cum. Applied', value: m.cumApplied.toLocaleString(), color: IRON_PALETTE.softSage },
+                                    { label: 'Cum. Attended', value: m.cumAttended.toLocaleString(), color: IRON_PALETTE.moss },
+                                    { label: 'Cum. Selected', value: m.cumSelected.toLocaleString(), color: IRON_PALETTE.bronze },
+                                  ]}
+                                />
+                              );
+                            }
+                            return (
+                              <IronTooltipBox
+                                title={m.label}
+                                subtitle={`${m.applied} applied · ${m.selected} selected`}
+                                rows={[
+                                  { label: 'Turnout %', value: `${m.turnoutPct}%`, color: IRON_PALETTE.moss },
+                                  { label: 'Selection Yield %', value: `${m.yieldPct}%`, color: IRON_PALETTE.bronze },
+                                ]}
+                              />
+                            );
+                          }}
+                        />
+
+                        {momentumMode === 'volume' && (
+                          <>
+                            <Area
+                              type="monotone"
+                              dataKey="applied"
+                              stroke={IRON_PALETTE.softSage}
+                              strokeWidth={2}
+                              fill="url(#appliedAreaGrad)"
+                              name="Applied"
+                            />
+                            <Bar
+                              dataKey="attended"
+                              fill={IRON_PALETTE.moss}
+                              radius={[4, 4, 0, 0]}
+                              barSize={20}
+                              name="Attended"
+                            />
+                            <Line
+                              type="monotone"
+                              dataKey="selected"
+                              stroke={IRON_PALETTE.bronze}
+                              strokeWidth={2.5}
+                              dot={{ r: 4, fill: IRON_PALETTE.bronze, stroke: '#FFFFFF', strokeWidth: 1.5 }}
+                              activeDot={{ r: 6 }}
+                              name="Selected"
+                            />
+                          </>
+                        )}
+
+                        {momentumMode === 'cumulative' && (
+                          <>
+                            <Area
+                              type="monotone"
+                              dataKey="cumApplied"
+                              stroke={IRON_PALETTE.forest}
+                              strokeWidth={2}
+                              fill="url(#cumAppliedGrad)"
+                              name="Cum. Applied"
+                            />
+                            <Line
+                              type="monotone"
+                              dataKey="cumAttended"
+                              stroke={IRON_PALETTE.moss}
+                              strokeWidth={2.2}
+                              dot={{ r: 3.5, fill: IRON_PALETTE.moss }}
+                              name="Cum. Attended"
+                            />
+                            <Line
+                              type="monotone"
+                              dataKey="cumSelected"
+                              stroke={IRON_PALETTE.bronze}
+                              strokeWidth={2.5}
+                              dot={{ r: 4, fill: IRON_PALETTE.bronze }}
+                              name="Cum. Selected"
+                            />
+                          </>
+                        )}
+
+                        {momentumMode === 'yield' && (
+                          <>
+                            <Area
+                              type="monotone"
+                              dataKey="turnoutPct"
+                              stroke={IRON_PALETTE.moss}
+                              strokeWidth={2.2}
+                              fill="url(#appliedAreaGrad)"
+                              name="Turnout %"
+                            />
+                            <Line
+                              type="monotone"
+                              dataKey="yieldPct"
+                              stroke={IRON_PALETTE.bronze}
+                              strokeWidth={2.5}
+                              dot={{ r: 4, fill: IRON_PALETTE.bronze, stroke: '#FFFFFF', strokeWidth: 1.5 }}
+                              name="Selection Yield %"
+                            />
+                          </>
+                        )}
+                      </ComposedChart>
+                    </ResponsiveContainer>
+                  </div>
+                </>
+              )}
+            </div>
+
+            {/* Overall Outcome Concentric Radial Bar Chart */}
+            <div className="lg:col-span-5 iron-card p-5 flex flex-col gap-3">
+              <div>
+                <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
+                  <Activity className="h-4 w-4 text-[#4E6C50]" />
+                  <span>Outcome Rings Breakdown</span>
+                </div>
+                <p className="mt-0.5 text-xs text-[#525E54]">
+                  Concentric radial distribution of all {analytics.outcomeTotal.toLocaleString()} application entries.
+                </p>
               </div>
 
-              <div className="flex-1 space-y-2.5">
-                {comparisonDrives.map((d) => {
-                  const isHovered = hoveredDriveBar === d.id;
-                  const appW = d.applied > 0 ? Math.max(2, (d.applied / maxComparisonVal) * 100) : 0;
-                  const attW = d.attended > 0 ? Math.max(2, (d.attended / maxComparisonVal) * 100) : 0;
-                  const selW = d.selected > 0 ? Math.max(2, (d.selected / maxComparisonVal) * 100) : 0;
+              {radialOutcomeData.length === 0 ? (
+                <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-[#DDE3DA] bg-[#F9FAF7] py-16 text-xs text-[#525E54]">
+                  No application entries in scope.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-[195px_1fr] items-center gap-3 my-auto">
+                  <div className="h-[225px] w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <RadialBarChart
+                        cx="50%"
+                        cy="50%"
+                        innerRadius="24%"
+                        outerRadius="96%"
+                        barSize={12}
+                        data={radialOutcomeData}
+                        startAngle={90}
+                        endAngle={-240}
+                      >
+                        <RadialBar
+                          dataKey="value"
+                          cornerRadius={6}
+                          background={{ fill: '#F1F4EF' }}
+                        />
+                        <Tooltip
+                          content={({ active, payload }) => {
+                            if (!active || !payload?.length) return null;
+                            const d = payload[0]?.payload as (typeof radialOutcomeData)[number];
+                            return (
+                              <IronTooltipBox
+                                title={d.name}
+                                rows={[
+                                  { label: 'Entries', value: d.value.toLocaleString(), color: d.fill },
+                                  { label: 'Share', value: `${d.pct.toFixed(1)}%` },
+                                ]}
+                              />
+                            );
+                          }}
+                        />
+                      </RadialBarChart>
+                    </ResponsiveContainer>
+                  </div>
 
-                  return (
-                    <button
-                      key={d.id}
-                      type="button"
-                      onClick={() => onNavigateToDrive(d.id)}
-                      onMouseEnter={() => setHoveredDriveBar(d.id)}
-                      onMouseLeave={() => setHoveredDriveBar(null)}
-                      className={`w-full rounded-lg px-2 py-1.5 text-left transition-colors ${
-                        isHovered ? 'bg-[#EEF1EC]' : 'hover:bg-[#F9FAF7]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-[#1F2B24] truncate">
-                          {d.companyName}
-                        </span>
-                        <span className="font-mono tabular-nums text-[11px] text-[#525E54] shrink-0">
-                          {d.applied} · {d.attended} ·{' '}
-                          <strong className="text-[#395144]">{d.selected}</strong>
-                          <span className="ml-1.5 text-[#765B30]">
-                            ({d.conversionRate.toFixed(1)}%)
+                  <div className="space-y-1.5 text-xs">
+                    {analytics.outcomeSlices.map((slice) => {
+                      const pct = ((slice.value / Math.max(1, analytics.outcomeTotal)) * 100).toFixed(1);
+                      return (
+                        <div
+                          key={slice.label}
+                          className="flex items-center justify-between gap-2 rounded-md px-2 py-1 hover:bg-[#F9FAF7] transition-colors"
+                        >
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span
+                              className="h-2.5 w-2.5 rounded-[3px] shrink-0"
+                              style={{ backgroundColor: slice.color }}
+                            />
+                            <span className="truncate text-[#1F2B24]">{slice.label}</span>
                           </span>
-                        </span>
-                      </div>
-                      <div className="mt-1 space-y-1">
-                        <div className="h-1.5 w-full rounded-full bg-[#F1F4EF] overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-[#C3CEC0] transition-opacity duration-150"
-                            style={{ width: `${appW}%` }}
-                          />
+                          <span className="flex items-center gap-2 font-mono tabular-nums text-[#525E54] shrink-0">
+                            <span className="font-semibold text-[#1F2B24]">
+                              {slice.value.toLocaleString()}
+                            </span>
+                            <span className="w-10 text-right text-[10.5px] text-[#6B776D]">
+                              {pct}%
+                            </span>
+                          </span>
                         </div>
-                        <div className="h-1.5 w-full rounded-full bg-[#F1F4EF] overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-[#4E6C50] transition-opacity duration-150"
-                            style={{ width: `${attW}%` }}
-                          />
-                        </div>
-                        <div className="h-1.5 w-full rounded-full bg-[#F1F4EF] overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-[#AA8B56] transition-opacity duration-150"
-                            style={{ width: `${selW}%` }}
-                          />
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Row 2: Branch Distribution + Overall Outcome Breakdown */}
+          {/* Row 3: Branch Share Treemap + Branch Readiness Radar */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-            {/* Branch Donut */}
-            <div className="lg:col-span-6 iron-card p-5 flex flex-col gap-4">
+            {/* Branch Treemap */}
+            <div className="lg:col-span-6 iron-card p-5 flex flex-col gap-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
-                    <PieChartIcon className="h-4 w-4 text-[#4E6C50]" />
-                    <span>Branch Distribution</span>
+                    <LayoutGrid className="h-4 w-4 text-[#4E6C50]" />
+                    <span>Branch Share Treemap</span>
                   </div>
                   <p className="mt-0.5 text-xs text-[#525E54]">
-                    Proportional share across all engineering &amp; management departments.
+                    Proportional area sized by department {branchMetric} volume.
                   </p>
                 </div>
 
@@ -1309,523 +1915,877 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                 </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-center gap-6 my-auto">
-                <div className="relative h-44 w-44 shrink-0">
-                  <svg viewBox="0 0 200 200" className="h-full w-full">
-                    {renderDonutPaths(
-                      branchSlices,
-                      branchSliceTotal,
-                      hoveredBranchIdx,
-                      setHoveredBranchIdx
-                    )}
-                  </svg>
-                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                    {hoveredBranchIdx !== null && branchSlices[hoveredBranchIdx] ? (
-                      <>
-                        <span className="max-w-[92px] truncate text-[11px] font-semibold text-[#525E54]">
-                          {branchSlices[hoveredBranchIdx].label}
-                        </span>
-                        <span className="font-mono tabular-nums text-lg font-bold text-[#1F2B24]">
-                          {branchSlices[hoveredBranchIdx].value.toLocaleString()}
-                        </span>
-                        <span className="font-mono tabular-nums text-[10px] text-[#525E54]">
-                          {((branchSlices[hoveredBranchIdx].value / Math.max(1, branchSliceTotal)) * 100).toFixed(1)}%
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <span className="font-mono tabular-nums text-2xl font-bold text-[#1F2B24]">
-                          {branchSliceTotal.toLocaleString()}
-                        </span>
-                        <span className="text-[10px] font-semibold text-[#525E54] capitalize">
-                          Total {branchMetric}
-                        </span>
-                      </>
-                    )}
-                  </div>
+              {branchTreemapData.nodes.length === 0 ? (
+                <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-[#DDE3DA] bg-[#F9FAF7] py-16 text-xs text-[#525E54]">
+                  No branch records for {branchMetric}.
                 </div>
-
-                <div className="max-h-48 w-full flex-1 space-y-1 overflow-y-auto pr-1 text-xs">
-                  {branchSlices.length === 0 ? (
-                    <p className="py-8 text-center text-[#525E54]">
-                      No branch data for this metric.
-                    </p>
-                  ) : (
-                    branchSlices.map((slice, idx) => {
-                      const pct = ((slice.value / Math.max(1, branchSliceTotal)) * 100).toFixed(1);
-                      return (
-                        <div
-                          key={slice.label}
-                          onMouseEnter={() => setHoveredBranchIdx(idx)}
-                          onMouseLeave={() => setHoveredBranchIdx(null)}
-                          className={`flex items-center justify-between rounded-md px-2 py-1 transition-colors cursor-default ${
-                            hoveredBranchIdx === idx ? 'bg-[#EEF1EC] font-semibold' : 'hover:bg-[#F9FAF7]'
-                          }`}
-                        >
-                          <span className="flex items-center gap-2 min-w-0">
-                            <span
-                              className="h-2.5 w-2.5 rounded-full shrink-0"
-                              style={{ backgroundColor: slice.color }}
+              ) : (
+                <div className="h-[255px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <Treemap
+                      data={branchTreemapData.nodes}
+                      dataKey="size"
+                      nameKey="name"
+                      aspectRatio={4 / 3}
+                      stroke="#FFFFFF"
+                      isAnimationActive={false}
+                      content={<BranchTreemapCell />}
+                    >
+                      <Tooltip
+                        content={({ active, payload }) => {
+                          if (!active || !payload?.length) return null;
+                          const item = payload[0]?.payload as (typeof branchTreemapData.nodes)[number];
+                          if (!item || !item.name) return null;
+                          return (
+                            <IronTooltipBox
+                              title={item.name}
+                              subtitle={`${item.share.toFixed(1)}% of ${branchMetric}`}
+                              rows={[
+                                { label: 'Applied', value: item.applied.toLocaleString(), color: IRON_PALETTE.softSage },
+                                { label: 'Attended', value: item.attended.toLocaleString(), color: IRON_PALETTE.moss },
+                                { label: 'Selected', value: item.selected.toLocaleString(), color: IRON_PALETTE.bronze },
+                              ]}
                             />
-                            <span className="truncate text-[#1F2B24]">{slice.label}</span>
-                          </span>
-                          <span className="flex items-center gap-2 font-mono tabular-nums text-[#525E54] shrink-0">
-                            <span>{slice.value.toLocaleString()}</span>
-                            <span className="w-11 text-right text-[11px] text-[#6B776D]">{pct}%</span>
-                          </span>
-                        </div>
-                      );
-                    })
-                  )}
+                          );
+                        }}
+                      />
+                    </Treemap>
+                  </ResponsiveContainer>
                 </div>
-              </div>
+              )}
             </div>
 
-            {/* Overall Outcome Breakdown Donut */}
-            <div className="lg:col-span-6 iron-card p-5 flex flex-col gap-4">
+            {/* Branch Multi-Metric Radar Chart */}
+            <div className="lg:col-span-6 iron-card p-5 flex flex-col gap-3">
               <div>
                 <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
-                  <Briefcase className="h-4 w-4 text-[#4E6C50]" />
-                  <span>Overall Outcome Breakdown</span>
+                  <RadarIcon className="h-4 w-4 text-[#AA8B56]" />
+                  <span>Branch Performance Radar</span>
                 </div>
                 <p className="mt-0.5 text-xs text-[#525E54]">
-                  Status of every drive application entry across the selected scope.
+                  Multi-axis comparison of top {radarData.branches.length} branches across turnout, eligibility, yield, and CGPA index (CGPA × 10).
                 </p>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-center gap-6 my-auto">
-                <div className="relative h-44 w-44 shrink-0">
-                  <svg viewBox="0 0 200 200" className="h-full w-full">
-                    {renderDonutPaths(
-                      analytics.outcomeSlices,
-                      analytics.outcomeTotal,
-                      hoveredOutcomeIdx,
-                      setHoveredOutcomeIdx
-                    )}
-                  </svg>
-                  <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-                    {hoveredOutcomeIdx !== null && analytics.outcomeSlices[hoveredOutcomeIdx] ? (
+              {radarData.branches.length === 0 ? (
+                <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-[#DDE3DA] bg-[#F9FAF7] py-16 text-xs text-[#525E54]">
+                  Not enough branch data to plot radar axes.
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#525E54]">
+                    {radarData.branches.map((b, idx) => (
+                      <span key={b.branch} className="inline-flex items-center gap-1.5 font-medium">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full"
+                          style={{ backgroundColor: getBranchColor(b.branch, idx) }}
+                        />
+                        {b.branch}
+                      </span>
+                    ))}
+                  </div>
+                  <div className="h-[235px] w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <RadarChart cx="50%" cy="52%" outerRadius="74%" data={radarData.rows}>
+                        <PolarGrid stroke="#DDE3DA" />
+                        <PolarAngleAxis
+                          dataKey="metric"
+                          tick={{ fill: '#525E54', fontSize: 10.5, fontWeight: 500 }}
+                        />
+                        <PolarRadiusAxis
+                          angle={30}
+                          domain={[0, 100]}
+                          tick={{ fill: '#8C968D', fontSize: 9 }}
+                          axisLine={false}
+                        />
+                        <Tooltip
+                          content={({ active, payload, label }) => {
+                            if (!active || !payload?.length) return null;
+                            return (
+                              <IronTooltipBox
+                                title={String(label)}
+                                subtitle={label === 'CGPA Index' ? 'Shown as avg CGPA × 10' : 'Rate out of 100%'}
+                                rows={payload.map((entry) => ({
+                                  label: String(entry.name),
+                                  value:
+                                    label === 'CGPA Index'
+                                      ? `${(Number(entry.value) / 10).toFixed(2)} CGPA`
+                                      : `${Number(entry.value).toFixed(1)}%`,
+                                  color: entry.color,
+                                }))}
+                              />
+                            );
+                          }}
+                        />
+                        {radarData.branches.map((b, idx) => {
+                          const col = getBranchColor(b.branch, idx);
+                          return (
+                            <Radar
+                              key={b.branch}
+                              name={b.branch}
+                              dataKey={b.branch}
+                              stroke={col}
+                              strokeWidth={2}
+                              fill={col}
+                              fillOpacity={0.14}
+                            />
+                          );
+                        })}
+                      </RadarChart>
+                    </ResponsiveContainer>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Row 4: Drive Comparison BarChart (Grouped / Stacked) + Package LPA Combo Histogram */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            {/* Drive Comparison */}
+            <div className="lg:col-span-7 iron-card p-5 flex flex-col gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
+                    <BarChart3 className="h-4 w-4 text-[#4E6C50]" />
+                    <span>Drive Comparison</span>
+                  </div>
+                  <p className="mt-0.5 text-xs text-[#525E54]">
+                    Top {comparisonDrives.length} drives · click any bar to open drive analytics.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <div className="inline-flex rounded-lg bg-[#EEF1EC] p-0.5 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => setDriveChartLayout('grouped')}
+                      className={`rounded-md px-2 py-1 font-medium whitespace-nowrap transition-colors ${
+                        driveChartLayout === 'grouped'
+                          ? 'bg-white font-semibold text-[#395144] shadow-2xs'
+                          : 'text-[#525E54]'
+                      }`}
+                    >
+                      Grouped
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDriveChartLayout('stacked')}
+                      className={`rounded-md px-2 py-1 font-medium whitespace-nowrap transition-colors ${
+                        driveChartLayout === 'stacked'
+                          ? 'bg-white font-semibold text-[#395144] shadow-2xs'
+                          : 'text-[#525E54]'
+                      }`}
+                    >
+                      Stacked
+                    </button>
+                  </div>
+
+                  <div className="inline-flex rounded-lg bg-[#EEF1EC] p-0.5 text-[11px]">
+                    {(
+                      [
+                        { id: 'applied', label: 'Applied' },
+                        { id: 'selected', label: 'Selected' },
+                        { id: 'conversion', label: 'Yield %' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setDriveChartSort(opt.id)}
+                        className={`rounded-md px-2 py-1 font-medium whitespace-nowrap transition-colors ${
+                          driveChartSort === opt.id
+                            ? 'bg-white font-semibold text-[#395144] shadow-2xs'
+                            : 'text-[#525E54]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#525E54]">
+                {driveChartLayout === 'grouped' ? (
+                  <>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-[2px] bg-[#9EB3A0]" /> Applied
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-[2px] bg-[#4E6C50]" /> Attended
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-[2px] bg-[#AA8B56]" /> Selected
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-[2px] bg-[#AA8B56]" /> Selected
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-[2px] bg-[#4E6C50]" /> Attended (Not Selected)
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-2.5 w-2.5 rounded-[2px] bg-[#CBD5C9]" /> Did Not Attend
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <div className="h-[260px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={comparisonDrives}
+                    margin={{ top: 8, right: 12, left: -12, bottom: 20 }}
+                    barGap={3}
+                  >
+                    <CartesianGrid stroke="#EEF1EC" vertical={false} />
+                    <XAxis
+                      dataKey="shortName"
+                      tick={{ fill: '#525E54', fontSize: 10 }}
+                      stroke="#DDE3DA"
+                      interval={0}
+                      angle={-18}
+                      textAnchor="end"
+                      height={44}
+                    />
+                    <YAxis
+                      tick={{ fill: '#525E54', fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' }}
+                      stroke="none"
+                    />
+                    <Tooltip
+                      cursor={{ fill: '#F6F7F4' }}
+                      content={({ active, payload }) => {
+                        if (!active || !payload?.length) return null;
+                        const d = payload[0]?.payload as (typeof comparisonDrives)[number];
+                        return (
+                          <IronTooltipBox
+                            title={d.companyName}
+                            subtitle={`${d.jobRole} · ${d.packageLabel}`}
+                            rows={[
+                              { label: 'Applied', value: d.applied.toLocaleString(), color: IRON_PALETTE.softSage },
+                              { label: 'Attended', value: d.attended.toLocaleString(), color: IRON_PALETTE.moss },
+                              { label: 'Selected', value: d.selected.toLocaleString(), color: IRON_PALETTE.bronze },
+                              { label: 'Yield %', value: `${d.conversionRate.toFixed(1)}%` },
+                            ]}
+                          />
+                        );
+                      }}
+                    />
+                    {driveChartLayout === 'grouped' ? (
                       <>
-                        <span className="max-w-[92px] truncate text-[11px] font-semibold text-[#525E54]">
-                          {analytics.outcomeSlices[hoveredOutcomeIdx].label}
-                        </span>
-                        <span className="font-mono tabular-nums text-lg font-bold text-[#1F2B24]">
-                          {analytics.outcomeSlices[hoveredOutcomeIdx].value.toLocaleString()}
-                        </span>
-                        <span className="font-mono tabular-nums text-[10px] text-[#525E54]">
-                          {((analytics.outcomeSlices[hoveredOutcomeIdx].value / Math.max(1, analytics.outcomeTotal)) * 100).toFixed(1)}%
-                        </span>
+                        <Bar
+                          dataKey="applied"
+                          fill={IRON_PALETTE.softSage}
+                          radius={[3, 3, 0, 0]}
+                          className="cursor-pointer"
+                          onClick={(bar) => {
+                            const id = (bar as unknown as { id?: string })?.id;
+                            if (id) onNavigateToDrive(id);
+                          }}
+                        />
+                        <Bar
+                          dataKey="attended"
+                          fill={IRON_PALETTE.moss}
+                          radius={[3, 3, 0, 0]}
+                          className="cursor-pointer"
+                          onClick={(bar) => {
+                            const id = (bar as unknown as { id?: string })?.id;
+                            if (id) onNavigateToDrive(id);
+                          }}
+                        />
+                        <Bar
+                          dataKey="selected"
+                          fill={IRON_PALETTE.bronze}
+                          radius={[3, 3, 0, 0]}
+                          className="cursor-pointer"
+                          onClick={(bar) => {
+                            const id = (bar as unknown as { id?: string })?.id;
+                            if (id) onNavigateToDrive(id);
+                          }}
+                        />
                       </>
                     ) : (
                       <>
-                        <span className="font-mono tabular-nums text-2xl font-bold text-[#1F2B24]">
-                          {analytics.outcomeTotal.toLocaleString()}
-                        </span>
-                        <span className="text-[10px] font-semibold text-[#525E54]">
-                          Total Entries
-                        </span>
+                        <Bar
+                          dataKey="selected"
+                          stackId="a"
+                          fill={IRON_PALETTE.bronze}
+                          className="cursor-pointer"
+                          onClick={(bar) => {
+                            const id = (bar as unknown as { id?: string })?.id;
+                            if (id) onNavigateToDrive(id);
+                          }}
+                        />
+                        <Bar
+                          dataKey="attendedNotSelected"
+                          stackId="a"
+                          fill={IRON_PALETTE.moss}
+                          className="cursor-pointer"
+                          onClick={(bar) => {
+                            const id = (bar as unknown as { id?: string })?.id;
+                            if (id) onNavigateToDrive(id);
+                          }}
+                        />
+                        <Bar
+                          dataKey="notAttended"
+                          stackId="a"
+                          fill={IRON_PALETTE.mist}
+                          radius={[3, 3, 0, 0]}
+                          className="cursor-pointer"
+                          onClick={(bar) => {
+                            const id = (bar as unknown as { id?: string })?.id;
+                            if (id) onNavigateToDrive(id);
+                          }}
+                        />
                       </>
                     )}
-                  </div>
-                </div>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
 
-                <div className="w-full flex-1 space-y-1.5 text-xs">
-                  {analytics.outcomeSlices.map((slice, idx) => {
-                    const pct = ((slice.value / Math.max(1, analytics.outcomeTotal)) * 100).toFixed(1);
-                    return (
-                      <div
-                        key={slice.label}
-                        onMouseEnter={() => setHoveredOutcomeIdx(idx)}
-                        onMouseLeave={() => setHoveredOutcomeIdx(null)}
-                        className={`flex items-center justify-between rounded-md px-2 py-1.5 transition-colors cursor-default ${
-                          hoveredOutcomeIdx === idx ? 'bg-[#EEF1EC] font-semibold' : 'hover:bg-[#F9FAF7]'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <span
-                            className="h-2.5 w-2.5 rounded-full shrink-0"
-                            style={{ backgroundColor: slice.color }}
-                          />
-                          <span className="truncate text-[#1F2B24]">{slice.label}</span>
-                        </span>
-                        <span className="flex items-center gap-2 font-mono tabular-nums text-[#525E54] shrink-0">
-                          <span className="font-semibold">{slice.value.toLocaleString()}</span>
-                          <span className="w-11 text-right text-[11px] text-[#6B776D]">{pct}%</span>
-                        </span>
-                      </div>
-                    );
-                  })}
+            {/* Package (LPA) Pareto Histogram */}
+            <div className="lg:col-span-5 iron-card p-5 flex flex-col gap-3">
+              <div>
+                <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
+                  <Briefcase className="h-4 w-4 text-[#AA8B56]" />
+                  <span>Package (LPA) Distribution &amp; Pareto</span>
                 </div>
+                <p className="mt-0.5 text-xs text-[#525E54]">
+                  Drives and offers per bracket with cumulative offer share curve.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#525E54]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-[2px] bg-[#4E6C50]" /> Drives
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-[2px] bg-[#AA8B56]" /> Offers
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-0.5 w-3.5 bg-[#395144]" /> Cum. Offer %
+                </span>
+              </div>
+
+              <div className="h-[250px] w-full my-auto">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart
+                    data={analytics.pkgBuckets}
+                    margin={{ top: 10, right: 6, left: -16, bottom: 10 }}
+                  >
+                    <CartesianGrid stroke="#EEF1EC" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fill: '#525E54', fontSize: 9.5 }}
+                      stroke="#DDE3DA"
+                      interval={0}
+                      angle={-14}
+                      textAnchor="end"
+                      height={36}
+                    />
+                    <YAxis
+                      yAxisId="left"
+                      tick={{ fill: '#525E54', fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' }}
+                      stroke="none"
+                      allowDecimals={false}
+                    />
+                    <YAxis
+                      yAxisId="right"
+                      orientation="right"
+                      domain={[0, 100]}
+                      unit="%"
+                      tick={{ fill: '#395144', fontSize: 9.5, fontFamily: 'IBM Plex Mono, monospace' }}
+                      stroke="none"
+                      width={38}
+                    />
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (!active || !payload?.length) return null;
+                        const b = payload[0]?.payload as (typeof analytics.pkgBuckets)[number];
+                        return (
+                          <IronTooltipBox
+                            title={b.label}
+                            rows={[
+                              { label: 'Drives', value: b.drives.toString(), color: IRON_PALETTE.moss },
+                              { label: 'Offers', value: b.offers.toString(), color: IRON_PALETTE.bronze },
+                              { label: 'Cum. Offers', value: `${b.cumOfferPct}%`, color: IRON_PALETTE.forest },
+                            ]}
+                          />
+                        );
+                      }}
+                    />
+                    <Bar
+                      yAxisId="left"
+                      dataKey="drives"
+                      fill={IRON_PALETTE.moss}
+                      radius={[3, 3, 0, 0]}
+                      barSize={16}
+                    />
+                    <Bar
+                      yAxisId="left"
+                      dataKey="offers"
+                      fill={IRON_PALETTE.bronze}
+                      radius={[3, 3, 0, 0]}
+                      barSize={16}
+                    />
+                    <Line
+                      yAxisId="right"
+                      type="monotone"
+                      dataKey="cumOfferPct"
+                      stroke={IRON_PALETTE.forest}
+                      strokeWidth={2}
+                      strokeDasharray="4 3"
+                      dot={{ r: 3, fill: IRON_PALETTE.forest }}
+                    />
+                  </ComposedChart>
+                </ResponsiveContainer>
               </div>
             </div>
           </div>
 
-          {/* Row 3: Monthly Trend + Package LPA Distribution */}
+          {/* Row 5: Round-Type 100% Stacked Outcome Bar + Academic CGPA Dual-Axis Curve */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-            {/* Monthly Trend SVG Combo Chart */}
-            <div className="lg:col-span-7 iron-card p-5 flex flex-col gap-4">
+            {/* Round-Type 100% Stacked Bar */}
+            <div className="lg:col-span-6 iron-card p-5 flex flex-col gap-3">
+              <div>
+                <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
+                  <Users className="h-4 w-4 text-[#4E6C50]" />
+                  <span>Round-Type Outcomes (100% Stacked)</span>
+                </div>
+                <p className="mt-0.5 text-xs text-[#525E54]">
+                  Exact cleared, on-hold, and rejected share across finalized round evaluations.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#525E54]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-[2px] bg-[#395144]" /> Cleared
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-[2px] bg-[#AA8B56]" /> On HOLD
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-[2px] bg-[#A65D57]" /> Rejected
+                </span>
+              </div>
+
+              {analytics.roundTypeStats.length === 0 ? (
+                <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-[#DDE3DA] bg-[#F9FAF7] py-14 text-xs text-[#525E54]">
+                  No finalized round evaluations recorded yet for the selected drives.
+                </div>
+              ) : (
+                <div
+                  className="w-full my-auto"
+                  style={{ height: `${Math.max(190, analytics.roundTypeStats.length * 44)}px` }}
+                >
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart
+                      layout="vertical"
+                      data={analytics.roundTypeStats}
+                      margin={{ top: 4, right: 16, left: 6, bottom: 4 }}
+                      barSize={20}
+                    >
+                      <CartesianGrid stroke="#EEF1EC" horizontal={false} />
+                      <XAxis
+                        type="number"
+                        domain={[0, 100]}
+                        unit="%"
+                        tick={{ fill: '#525E54', fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' }}
+                        stroke="#DDE3DA"
+                      />
+                      <YAxis
+                        type="category"
+                        dataKey="type"
+                        width={108}
+                        tick={{ fill: '#1F2B24', fontSize: 10.5, fontWeight: 600 }}
+                        stroke="none"
+                      />
+                      <Tooltip
+                        cursor={{ fill: '#F6F7F4' }}
+                        content={({ active, payload }) => {
+                          if (!active || !payload?.length) return null;
+                          const rt = payload[0]?.payload as (typeof analytics.roundTypeStats)[number];
+                          return (
+                            <IronTooltipBox
+                              title={rt.type}
+                              subtitle={`${rt.evaluated.toLocaleString()} evaluated`}
+                              rows={[
+                                { label: 'Cleared', value: `${rt.selected} (${rt.passPct}%)`, color: IRON_PALETTE.forest },
+                                { label: 'On HOLD', value: `${rt.hold} (${rt.holdPct}%)`, color: IRON_PALETTE.bronze },
+                                { label: 'Rejected', value: `${rt.rejected} (${rt.rejectPct}%)`, color: IRON_PALETTE.terracotta },
+                              ]}
+                            />
+                          );
+                        }}
+                      />
+                      <Bar dataKey="passPct" stackId="rt" fill={IRON_PALETTE.forest} radius={[3, 0, 0, 3]} />
+                      <Bar dataKey="holdPct" stackId="rt" fill={IRON_PALETTE.bronze} />
+                      <Bar dataKey="rejectPct" stackId="rt" fill={IRON_PALETTE.terracotta} radius={[0, 3, 3, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </div>
+
+            {/* Academic CGPA Dual-Axis Combo */}
+            <div className="lg:col-span-6 iron-card p-5 flex flex-col gap-3">
+              <div>
+                <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
+                  <GraduationCap className="h-4 w-4 text-[#4E6C50]" />
+                  <span>Academic Performance (CGPA) Curve</span>
+                </div>
+                <p className="mt-0.5 text-xs text-[#525E54]">
+                  Volume of applicants &amp; attendees overlaid with selection yield % curve.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#525E54]">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-[2px] bg-[#9EB3A0]" /> Applied
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-[2px] bg-[#4E6C50]" /> Attended
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-[2px] bg-[#AA8B56]" /> Selected
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-0.5 w-3.5 bg-[#8B4742]" /> Yield %
+                </span>
+              </div>
+
+              <div className="h-[235px] w-full my-auto">
+                <ResponsiveContainer width="100%" height="100%">
+                  <ComposedChart
+                    data={analytics.cgpaBuckets}
+                    margin={{ top: 10, right: 6, left: -12, bottom: 4 }}
+                  >
+                    <CartesianGrid stroke="#EEF1EC" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fill: '#1F2B24', fontSize: 10.5, fontFamily: 'IBM Plex Mono, monospace' }}
+                      stroke="#DDE3DA"
+                    />
+                    <YAxis
+                      yAxisId="left"
+                      tick={{ fill: '#525E54', fontSize: 10, fontFamily: 'IBM Plex Mono, monospace' }}
+                      stroke="none"
+                    />
+                    <YAxis
+                      yAxisId="right"
+                      orientation="right"
+                      unit="%"
+                      tick={{ fill: '#8B4742', fontSize: 9.5, fontFamily: 'IBM Plex Mono, monospace' }}
+                      stroke="none"
+                      width={38}
+                    />
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (!active || !payload?.length) return null;
+                        const b = payload[0]?.payload as (typeof analytics.cgpaBuckets)[number];
+                        return (
+                          <IronTooltipBox
+                            title={`CGPA ${b.label}`}
+                            rows={[
+                              { label: 'Applied', value: b.applied.toLocaleString(), color: IRON_PALETTE.softSage },
+                              { label: 'Attended', value: b.attended.toLocaleString(), color: IRON_PALETTE.moss },
+                              { label: 'Selected', value: b.selected.toLocaleString(), color: IRON_PALETTE.bronze },
+                              { label: 'Selection Yield', value: `${b.yieldPct}%`, color: IRON_PALETTE.deepClay },
+                            ]}
+                          />
+                        );
+                      }}
+                    />
+                    <Bar yAxisId="left" dataKey="applied" fill={IRON_PALETTE.softSage} radius={[3, 3, 0, 0]} barSize={16} />
+                    <Bar yAxisId="left" dataKey="attended" fill={IRON_PALETTE.moss} radius={[3, 3, 0, 0]} barSize={16} />
+                    <Bar yAxisId="left" dataKey="selected" fill={IRON_PALETTE.bronze} radius={[3, 3, 0, 0]} barSize={16} />
+                    <Line
+                      yAxisId="right"
+                      type="monotone"
+                      dataKey="yieldPct"
+                      stroke={IRON_PALETTE.deepClay}
+                      strokeWidth={2.2}
+                      dot={{ r: 3.5, fill: IRON_PALETTE.deepClay, stroke: '#FFFFFF', strokeWidth: 1.5 }}
+                    />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+
+          {/* Row 6: Branch × CGPA Selection Yield Heatmap + Gender Participation Donut */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            {/* Heatmap Matrix */}
+            <div className="lg:col-span-7 iron-card p-5 flex flex-col gap-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
-                    <TrendingUp className="h-4 w-4 text-[#4E6C50]" />
-                    <span>Monthly Recruitment Timeline</span>
+                    <Grid3x3 className="h-4 w-4 text-[#4E6C50]" />
+                    <span>Branch × CGPA Selection Yield Heatmap</span>
                   </div>
                   <p className="mt-0.5 text-xs text-[#525E54]">
-                    Applications, attendance, and final offers grouped by drive month.
+                    Hover any cell to inspect exact selection conversion by department and CGPA band.
                   </p>
                 </div>
-                <div className="flex items-center gap-3 text-[11px] text-[#525E54]">
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-[2px] bg-[#C3CEC0]" /> Applied
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-[2px] bg-[#4E6C50]" /> Attended
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-[2px] bg-[#AA8B56]" /> Selected
-                  </span>
+                <div className="flex items-center gap-1.5 text-[10px] text-[#525E54]">
+                  <span>0%</span>
+                  <span className="h-3 w-4 rounded-[2px] bg-[#F5EAE8] border border-[#E8D5D2]" />
+                  <span className="h-3 w-4 rounded-[2px] bg-[#EEF1EC]" />
+                  <span className="h-3 w-4 rounded-[2px] bg-[#D2DFD1]" />
+                  <span className="h-3 w-4 rounded-[2px] bg-[#8AA48C]" />
+                  <span className="h-3 w-4 rounded-[2px] bg-[#4E6C50]" />
+                  <span className="h-3 w-4 rounded-[2px] bg-[#395144]" />
+                  <span>Peak</span>
                 </div>
               </div>
 
-              {analytics.monthlyTrend.length === 0 ? (
-                <p className="py-12 text-center text-xs text-[#525E54]">
-                  No dated drives available yet.
-                </p>
+              {heatmapBranches.length === 0 ? (
+                <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-[#DDE3DA] bg-[#F9FAF7] py-14 text-xs text-[#525E54]">
+                  No CGPA and branch intersections available.
+                </div>
               ) : (
-                <div className="overflow-x-auto pb-1">
-                  <div className="min-w-[360px]">
-                    <svg
-                      viewBox={`0 0 ${Math.max(420, analytics.monthlyTrend.length * 74)} 190`}
-                      className="w-full h-48"
-                      role="img"
-                      aria-label="Monthly recruitment bar chart"
-                    >
-                      {[0, 0.25, 0.5, 0.75, 1].map((t) => {
-                        const y = 152 - t * 130;
-                        const maxM = Math.max(
-                          ...analytics.monthlyTrend.map((m) => Math.max(m.applied, m.attended, m.selected)),
-                          1
-                        );
-                        return (
-                          <g key={t}>
-                            <line
-                              x1="36"
-                              x2={Math.max(420, analytics.monthlyTrend.length * 74) - 10}
-                              y1={y}
-                              y2={y}
-                              stroke="#EEF1EC"
-                              strokeWidth="1"
-                            />
-                            <text
-                              x="30"
-                              y={y + 3}
-                              textAnchor="end"
-                              fill="#6B776D"
-                              fontSize="9.5"
-                              fontFamily="'IBM Plex Mono', ui-monospace, monospace"
+                <div className="space-y-3 my-auto">
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[420px] border-separate border-spacing-1 text-[11px]">
+                      <thead>
+                        <tr>
+                          <th className="text-left font-semibold text-[#525E54] pr-2 pb-1 w-24">
+                            Branch
+                          </th>
+                          {CGPA_BANDS.map((band) => (
+                            <th
+                              key={band.short}
+                              className="text-center font-mono font-semibold text-[#525E54] pb-1"
                             >
-                              {Math.round(maxM * t)}
-                            </text>
-                          </g>
-                        );
-                      })}
+                              {band.short}
+                            </th>
+                          ))}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {heatmapBranches.map((br) => (
+                          <tr key={br}>
+                            <td className="font-semibold text-[#1F2B24] pr-2 truncate max-w-[100px]">
+                              {br}
+                            </td>
+                            {CGPA_BANDS.map((band) => {
+                              const cell = analytics.heatmap.get(`${br}||${band.short}`) || {
+                                applied: 0,
+                                attended: 0,
+                                selected: 0,
+                              };
+                              const hasData = cell.applied > 0;
+                              const rate = hasData ? (cell.selected / cell.applied) * 100 : 0;
+                              const ratio = hasData ? rate / heatmapMaxYield : 0;
+                              const style = getHeatmapStyle(ratio, hasData);
+                              const isActive =
+                                hoveredHeatCell?.branch === br &&
+                                hoveredHeatCell?.band === band.short;
 
-                      {analytics.monthlyTrend.map((m, idx) => {
-                        const svgWidth = Math.max(420, analytics.monthlyTrend.length * 74);
-                        const usableW = svgWidth - 52;
-                        const slotW = usableW / analytics.monthlyTrend.length;
-                        const groupX = 42 + idx * slotW + slotW / 2;
-                        const maxM = Math.max(
-                          ...analytics.monthlyTrend.map((x) => Math.max(x.applied, x.attended, x.selected)),
-                          1
-                        );
-                        const barW = Math.min(14, Math.max(7, (slotW - 14) / 3));
-                        const hApp = (m.applied / maxM) * 130;
-                        const hAtt = (m.attended / maxM) * 130;
-                        const hSel = (m.selected / maxM) * 130;
-                        const isHovered = hoveredMonthIdx === idx;
+                              return (
+                                <td key={band.short} className="p-0">
+                                  <div
+                                    onMouseEnter={() =>
+                                      setHoveredHeatCell({
+                                        branch: br,
+                                        band: band.label,
+                                        applied: cell.applied,
+                                        attended: cell.attended,
+                                        selected: cell.selected,
+                                        rate,
+                                      })
+                                    }
+                                    onMouseLeave={() => setHoveredHeatCell(null)}
+                                    className={`flex h-9 flex-col items-center justify-center rounded-md border font-mono tabular-nums transition-transform duration-150 cursor-default ${
+                                      isActive ? 'ring-2 ring-[#395144] scale-[1.03]' : ''
+                                    }`}
+                                    style={{
+                                      backgroundColor: style.bg,
+                                      color: style.text,
+                                      borderColor: style.border,
+                                    }}
+                                  >
+                                    {hasData ? (
+                                      <>
+                                        <span className="text-[11px] font-bold leading-none">
+                                          {rate.toFixed(0)}%
+                                        </span>
+                                        <span className="text-[9px] opacity-80 leading-tight">
+                                          {cell.selected}/{cell.applied}
+                                        </span>
+                                      </>
+                                    ) : (
+                                      <span className="text-[10px]">—</span>
+                                    )}
+                                  </div>
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
 
-                        return (
-                          <g
-                            key={m.month}
-                            onMouseEnter={() => setHoveredMonthIdx(idx)}
-                            onMouseLeave={() => setHoveredMonthIdx(null)}
-                            className="cursor-pointer"
-                          >
-                            {isHovered && (
-                              <rect
-                                x={42 + idx * slotW + 2}
-                                y={16}
-                                width={slotW - 4}
-                                height={140}
-                                rx="6"
-                                fill="#F6F7F4"
-                              />
-                            )}
-                            <rect
-                              x={groupX - barW * 1.5 - 1.5}
-                              y={152 - hApp}
-                              width={barW}
-                              height={Math.max(m.applied > 0 ? 2 : 0, hApp)}
-                              rx="2"
-                              fill="#C3CEC0"
-                            />
-                            <rect
-                              x={groupX - barW * 0.5}
-                              y={152 - hAtt}
-                              width={barW}
-                              height={Math.max(m.attended > 0 ? 2 : 0, hAtt)}
-                              rx="2"
-                              fill="#4E6C50"
-                            />
-                            <rect
-                              x={groupX + barW * 0.5 + 1.5}
-                              y={152 - hSel}
-                              width={barW}
-                              height={Math.max(m.selected > 0 ? 2 : 0, hSel)}
-                              rx="2"
-                              fill="#AA8B56"
-                            />
-                            <text
-                              x={groupX}
-                              y={170}
-                              textAnchor="middle"
-                              fill={isHovered ? '#1F2B24' : '#525E54'}
-                              fontWeight={isHovered ? '700' : '500'}
-                              fontSize="10"
-                              fontFamily="'IBM Plex Sans', system-ui, sans-serif"
-                            >
-                              {formatMonthLabel(m.month)}
-                            </text>
-                          </g>
-                        );
-                      })}
-                    </svg>
-
-                    {hoveredMonthIdx !== null && analytics.monthlyTrend[hoveredMonthIdx] ? (
-                      <div className="mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-[#DDE3DA] pt-2 text-[11px] font-mono tabular-nums text-[#525E54]">
-                        <span className="font-sans font-semibold text-[#1F2B24]">
-                          {formatMonthLabel(analytics.monthlyTrend[hoveredMonthIdx].month)} ·{' '}
-                          {analytics.monthlyTrend[hoveredMonthIdx].drives} drives
+                  <div className="border-t border-[#DDE3DA] pt-2 text-[11px] text-[#525E54] flex flex-wrap items-center justify-between gap-2 min-h-[24px]">
+                    {hoveredHeatCell ? (
+                      <>
+                        <span className="font-semibold text-[#1F2B24]">
+                          {hoveredHeatCell.branch} · CGPA {hoveredHeatCell.band}
                         </span>
-                        <span>
-                          {analytics.monthlyTrend[hoveredMonthIdx].applied} applied ·{' '}
-                          {analytics.monthlyTrend[hoveredMonthIdx].attended} attended ·{' '}
-                          <strong className="text-[#395144]">
-                            {analytics.monthlyTrend[hoveredMonthIdx].selected} selected
-                          </strong>
+                        <span className="font-mono tabular-nums">
+                          {hoveredHeatCell.applied} applied · {hoveredHeatCell.attended} attended ·{' '}
+                          <strong className="text-[#395144]">{hoveredHeatCell.selected} selected</strong>{' '}
+                          ({hoveredHeatCell.rate.toFixed(1)}%)
                         </span>
-                      </div>
+                      </>
                     ) : (
-                      <div className="mt-1 border-t border-[#DDE3DA] pt-2 text-[11px] text-[#6B776D]">
-                        Hover any month to inspect exact drive, application, and offer counts.
-                      </div>
+                      <span className="text-[#6B776D]">
+                        Darker forest cells mark highest conversion; pale clay marks 0% selection.
+                      </span>
                     )}
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Package Distribution Histogram */}
-            <div className="lg:col-span-5 iron-card p-5 flex flex-col gap-4">
-              <div>
-                <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
-                  <Briefcase className="h-4 w-4 text-[#4E6C50]" />
-                  <span>Package (LPA) Distribution</span>
-                </div>
-                <p className="mt-0.5 text-xs text-[#525E54]">
-                  Drives and confirmed offers across compensation brackets.
-                </p>
-              </div>
-
-              <div className="space-y-3 my-auto">
-                {analytics.pkgBuckets.map((b) => {
-                  const driveW = b.drives > 0 ? Math.max(4, (b.drives / maxPkgCount) * 100) : 0;
-                  const offerW = b.offers > 0 ? Math.max(4, (b.offers / maxPkgCount) * 100) : 0;
-                  return (
-                    <div key={b.label} className="space-y-1 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[#1F2B24]">{b.label}</span>
-                        <span className="font-mono tabular-nums text-[11px] text-[#525E54]">
-                          {b.drives} {b.drives === 1 ? 'drive' : 'drives'} ·{' '}
-                          <strong className="text-[#395144]">{b.offers} offers</strong>
-                        </span>
-                      </div>
-                      <div className="space-y-1">
-                        <div className="h-2 w-full rounded-full bg-[#EEF1EC] overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-[#4E6C50]"
-                            style={{ width: `${driveW}%` }}
-                          />
-                        </div>
-                        <div className="h-2 w-full rounded-full bg-[#EEF1EC] overflow-hidden">
-                          <div
-                            className="h-full rounded-full bg-[#AA8B56]"
-                            style={{ width: `${offerW}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-                <div className="flex items-center gap-4 pt-1 text-[11px] text-[#525E54]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-[#4E6C50]" /> Drives
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-[#AA8B56]" /> Confirmed offers
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Row 4: CGPA Brackets + Round-Type Pass Rates & Gender Participation */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-            {/* Academic Performance */}
-            <div className="lg:col-span-5 iron-card p-5 flex flex-col gap-4">
-              <div>
-                <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
-                  <GraduationCap className="h-4 w-4 text-[#4E6C50]" />
-                  <span>Academic Performance (CGPA)</span>
-                </div>
-                <p className="mt-0.5 text-xs text-[#525E54]">
-                  Applications, attendance, and selections by CGPA band.
-                </p>
-              </div>
-
-              <div className="space-y-3 my-auto">
-                {analytics.cgpaBuckets.map((b) => {
-                  const appW = b.applied > 0 ? Math.max(3, (b.applied / maxCgpaCount) * 100) : 0;
-                  const attW = b.attended > 0 ? Math.max(3, (b.attended / maxCgpaCount) * 100) : 0;
-                  const selW = b.selected > 0 ? Math.max(3, (b.selected / maxCgpaCount) * 100) : 0;
-                  const rate = b.applied > 0 ? ((b.selected / b.applied) * 100).toFixed(1) : '0.0';
-
-                  return (
-                    <div key={b.label} className="space-y-1 text-xs">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-semibold text-[#1F2B24] font-mono">{b.label}</span>
-                        <span className="font-mono tabular-nums text-[11px] text-[#525E54]">
-                          {b.applied} · {b.attended} ·{' '}
-                          <strong className="text-[#395144]">{b.selected}</strong> ({rate}%)
-                        </span>
-                      </div>
-                      <div className="relative h-3 w-full rounded-full bg-[#EEF1EC] overflow-hidden">
-                        <div
-                          className="absolute inset-y-0 left-0 rounded-full bg-[#C3CEC0]"
-                          style={{ width: `${appW}%` }}
-                        />
-                        <div
-                          className="absolute inset-y-0 left-0 rounded-full bg-[#4E6C50]"
-                          style={{ width: `${attW}%` }}
-                        />
-                        <div
-                          className="absolute inset-y-0 left-0 rounded-full bg-[#AA8B56]"
-                          style={{ width: `${selW}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-                <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-[#525E54]">
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-[#C3CEC0]" /> Applied
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-[#4E6C50]" /> Attended
-                  </span>
-                  <span className="inline-flex items-center gap-1">
-                    <span className="h-2 w-2 rounded-full bg-[#AA8B56]" /> Selected
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            {/* Round-Type Pass Rates & Gender Participation */}
-            <div className="lg:col-span-7 iron-card p-5 flex flex-col justify-between gap-5">
-              <div className="space-y-3">
+            {/* Gender Participation Donut & Conversion Bars */}
+            <div className="lg:col-span-5 iron-card p-5 flex flex-col gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
-                    <Users className="h-4 w-4 text-[#4E6C50]" />
-                    <span>Round-Type Pass Rates</span>
+                    <PieChartIcon className="h-4 w-4 text-[#AA8B56]" />
+                    <span>Gender Participation &amp; Offers</span>
                   </div>
                   <p className="mt-0.5 text-xs text-[#525E54]">
-                    Selection rate across finalized evaluations grouped by round type.
+                    Share of {genderMetric === 'selected' ? 'final offers' : 'applications'} and conversion yield.
                   </p>
                 </div>
 
-                {analytics.roundTypeStats.length === 0 ? (
-                  <p className="py-5 text-xs text-[#525E54]">
-                    No finalized round evaluations recorded yet for the selected drives.
-                  </p>
-                ) : (
-                  <div className="space-y-2.5">
-                    {analytics.roundTypeStats.map((rt) => {
-                      const passRate =
-                        rt.evaluated > 0 ? (rt.selected / rt.evaluated) * 100 : 0;
+                <div className="inline-flex rounded-lg bg-[#EEF1EC] p-0.5 text-[11px] shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setGenderMetric('selected')}
+                    className={`rounded-md px-2 py-1 font-medium whitespace-nowrap transition-colors ${
+                      genderMetric === 'selected'
+                        ? 'bg-white font-semibold text-[#395144] shadow-2xs'
+                        : 'text-[#525E54]'
+                    }`}
+                  >
+                    Offers
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGenderMetric('applied')}
+                    className={`rounded-md px-2 py-1 font-medium whitespace-nowrap transition-colors ${
+                      genderMetric === 'applied'
+                        ? 'bg-white font-semibold text-[#395144] shadow-2xs'
+                        : 'text-[#525E54]'
+                    }`}
+                  >
+                    Applied
+                  </button>
+                </div>
+              </div>
+
+              {genderDonutData.length === 0 ? (
+                <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-[#DDE3DA] bg-[#F9FAF7] py-14 text-xs text-[#525E54]">
+                  No demographic records available.
+                </div>
+              ) : (
+                <div className="flex flex-col sm:flex-row lg:flex-col xl:flex-row items-center gap-4 my-auto">
+                  <div className="relative h-40 w-40 shrink-0">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={genderDonutData}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={48}
+                          outerRadius={70}
+                          paddingAngle={2}
+                          stroke="#FFFFFF"
+                          strokeWidth={1.5}
+                        >
+                          {genderDonutData.map((entry) => (
+                            <Cell key={entry.name} fill={entry.color} />
+                          ))}
+                        </Pie>
+                        <Tooltip
+                          content={({ active, payload }) => {
+                            if (!active || !payload?.length) return null;
+                            const d = payload[0]?.payload as (typeof genderDonutData)[number];
+                            return (
+                              <IronTooltipBox
+                                title={d.name}
+                                rows={[
+                                  { label: 'Applied', value: d.applied.toLocaleString() },
+                                  { label: 'Attended', value: d.attended.toLocaleString() },
+                                  { label: 'Selected', value: d.selected.toLocaleString(), color: d.color },
+                                  { label: 'Yield %', value: `${d.yieldPct.toFixed(1)}%` },
+                                ]}
+                              />
+                            );
+                          }}
+                        />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+                      <span className="font-mono tabular-nums text-xl font-bold text-[#1F2B24]">
+                        {genderDonutTotal.toLocaleString()}
+                      </span>
+                      <span className="text-[10px] font-medium text-[#525E54] capitalize">
+                        {genderMetric === 'selected' ? 'Offers' : 'Applied'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="w-full flex-1 space-y-3 text-xs">
+                    {analytics.genderList.map((g) => {
+                      const yieldPct = g.applied > 0 ? (g.selected / g.applied) * 100 : 0;
+                      const col = GENDER_COLORS[g.label] || IRON_PALETTE.sage;
                       return (
-                        <div key={rt.type} className="space-y-1 text-xs">
+                        <div key={g.label} className="space-y-1">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-[#1F2B24]">{rt.type}</span>
-                            <span className="font-mono tabular-nums text-[11px] text-[#525E54]">
-                              {rt.selected}/{rt.evaluated} cleared ·{' '}
-                              <strong className="text-[#395144]">{passRate.toFixed(1)}%</strong>
-                              {rt.hold > 0 ? ` · ${rt.hold} hold` : ''}
+                            <span className="inline-flex items-center gap-1.5 font-semibold text-[#1F2B24]">
+                              <span
+                                className="h-2.5 w-2.5 rounded-full shrink-0"
+                                style={{ backgroundColor: col }}
+                              />
+                              {g.label}
+                            </span>
+                            <span className="font-mono tabular-nums text-[11px] text-[#765B30] font-semibold">
+                              {yieldPct.toFixed(1)}% yield
                             </span>
                           </div>
-                          <div className="h-2.5 w-full rounded-full bg-[#EEF1EC] overflow-hidden">
+                          <div className="h-2 w-full rounded-full bg-[#EEF1EC] overflow-hidden">
                             <div
-                              className="h-full rounded-full bg-[#395144]"
-                              style={{ width: `${Math.min(100, passRate)}%` }}
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${Math.min(100, yieldPct)}%`,
+                                backgroundColor: col,
+                              }}
                             />
+                          </div>
+                          <div className="font-mono tabular-nums text-[10.5px] text-[#525E54]">
+                            {g.applied.toLocaleString()} applied · {g.attended.toLocaleString()} attended ·{' '}
+                            <strong className="text-[#395144]">{g.selected.toLocaleString()}</strong> selected
                           </div>
                         </div>
                       );
                     })}
                   </div>
-                )}
-              </div>
-
-              {/* Gender Breakdown (hairline-separated, zero nested cards) */}
-              <div className="border-t border-[#DDE3DA] pt-4 space-y-2.5">
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-bold text-[#395144]">Gender Participation &amp; Offers</span>
-                  <span className="text-[11px] text-[#525E54]">Applied · Attended · Selected</span>
                 </div>
-                {analytics.genderList.length === 0 ? (
-                  <p className="text-xs text-[#525E54]">No demographic records available.</p>
-                ) : (
-                  <div className="divide-y divide-[#EEF1EC] text-xs">
-                    {analytics.genderList.map((g) => {
-                      const yieldPct =
-                        g.applied > 0 ? ((g.selected / g.applied) * 100).toFixed(1) : '0.0';
-                      return (
-                        <div
-                          key={g.label}
-                          className="flex flex-wrap items-center justify-between gap-2 py-2"
-                        >
-                          <span className="font-medium text-[#1F2B24]">{g.label}</span>
-                          <span className="font-mono tabular-nums text-[11px] text-[#525E54]">
-                            {g.applied.toLocaleString()} applied
-                            <span className="mx-1.5 text-[#C3CEC0]">·</span>
-                            {g.attended.toLocaleString()} attended
-                            <span className="mx-1.5 text-[#C3CEC0]">·</span>
-                            <strong className="text-[#395144]">
-                              {g.selected.toLocaleString()} selected
-                            </strong>
-                            <span className="mx-1.5 text-[#C3CEC0]">·</span>
-                            <span className="text-[#765B30]">{yieldPct}%</span>
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+              )}
             </div>
           </div>
 
-          {/* Row 5: Sortable Leaderboard Table (By Drive | By Branch) */}
+          {/* Row 7: Sortable Leaderboard Table (By Drive | By Branch) */}
           <div className="iron-card p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
@@ -1869,7 +2829,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
 
             {matrixTab === 'drives' ? (
               <div className="overflow-x-auto rounded-lg border border-[#DDE3DA]">
-                <table className="w-full min-w-[780px] text-left text-xs">
+                <table className="w-full min-w-[820px] text-left text-xs">
                   <thead className="bg-[#F6F7F4] text-[11px] font-semibold text-[#525E54] border-b border-[#DDE3DA]">
                     <tr>
                       <th className="py-2.5 px-3">
@@ -1943,7 +2903,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                           <ArrowUpDown className="h-3 w-3" />
                         </button>
                       </th>
-                      <th className="py-2.5 px-3 text-right">
+                      <th className="py-2.5 px-3 text-right w-36">
                         <button
                           type="button"
                           onClick={() => handleSort('conversionRate')}
@@ -1957,51 +2917,77 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#DDE3DA]">
-                    {sortedDriveRows.map((row) => (
-                      <tr
-                        key={row.id}
-                        onClick={() => onNavigateToDrive(row.id)}
-                        className="cursor-pointer hover:bg-[#F9FAF7]"
-                      >
-                        <td className="py-2.5 px-3">
-                          <div className="font-semibold text-[#1F2B24]">{row.companyName}</div>
-                          <div className="text-[11px] text-[#525E54]">{row.jobRole}</div>
-                        </td>
-                        <td className="py-2.5 px-3 font-mono tabular-nums text-[#525E54]">
-                          {row.driveDate || '—'}
-                        </td>
-                        <td className={`py-2.5 px-3 text-[11px] ${getStatusTextClass(row.status)}`}>
-                          {row.status.charAt(0) + row.status.slice(1).toLowerCase()}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#1F2B24]">
-                          {row.packageLabel}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#1F2B24]">
-                          {row.applied}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#4E6C50]">
-                          {row.attended}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#525E54]">
-                          {row.attendanceRate.toFixed(1)}%
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-[#395144]">
-                          {row.selected}
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#765B30]">
-                          {row.conversionRate.toFixed(1)}%
-                        </td>
-                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#525E54]">
-                          {row.avgPlacedCgpa !== null ? row.avgPlacedCgpa.toFixed(2) : '—'}
-                        </td>
-                      </tr>
-                    ))}
+                    {sortedDriveRows.map((row) => {
+                      const yieldColor =
+                        row.conversionRate >= 25
+                          ? IRON_PALETTE.forest
+                          : row.conversionRate >= 10
+                          ? IRON_PALETTE.moss
+                          : row.conversionRate > 0
+                          ? IRON_PALETTE.bronze
+                          : IRON_PALETTE.terracotta;
+                      return (
+                        <tr
+                          key={row.id}
+                          onClick={() => onNavigateToDrive(row.id)}
+                          className="cursor-pointer hover:bg-[#F9FAF7]"
+                        >
+                          <td className="py-2.5 px-3">
+                            <div className="font-semibold text-[#1F2B24]">{row.companyName}</div>
+                            <div className="text-[11px] text-[#525E54]">{row.jobRole}</div>
+                          </td>
+                          <td className="py-2.5 px-3 font-mono tabular-nums text-[#525E54]">
+                            {row.driveDate || '—'}
+                          </td>
+                          <td className={`py-2.5 px-3 text-[11px] ${getStatusTextClass(row.status)}`}>
+                            {row.status.charAt(0) + row.status.slice(1).toLowerCase()}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#1F2B24]">
+                            {row.packageLabel}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#1F2B24]">
+                            {row.applied}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#4E6C50]">
+                            {row.attended}
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#525E54]">
+                            {row.attendanceRate.toFixed(1)}%
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono tabular-nums font-bold text-[#395144]">
+                            {row.selected}
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <div className="flex items-center justify-end gap-2">
+                              <div className="h-1.5 w-14 rounded-full bg-[#EEF1EC] overflow-hidden hidden sm:block">
+                                <div
+                                  className="h-full rounded-full"
+                                  style={{
+                                    width: `${Math.min(100, row.conversionRate)}%`,
+                                    backgroundColor: yieldColor,
+                                  }}
+                                />
+                              </div>
+                              <span
+                                className="font-mono tabular-nums font-semibold w-11 text-right"
+                                style={{ color: yieldColor }}
+                              >
+                                {row.conversionRate.toFixed(1)}%
+                              </span>
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#525E54]">
+                            {row.avgPlacedCgpa !== null ? row.avgPlacedCgpa.toFixed(2) : '—'}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
             ) : (
               <div className="overflow-x-auto rounded-lg border border-[#DDE3DA]">
-                <table className="w-full min-w-[640px] text-left text-xs">
+                <table className="w-full min-w-[680px] text-left text-xs">
                   <thead className="bg-[#F6F7F4] text-[11px] font-semibold text-[#525E54] border-b border-[#DDE3DA]">
                     <tr>
                       <th className="py-2.5 px-3">Branch</th>
@@ -2011,7 +2997,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                       <th className="py-2.5 px-3 text-right">Attended</th>
                       <th className="py-2.5 px-3 text-right">Selected</th>
                       <th className="py-2.5 px-3 text-right">Turnout</th>
-                      <th className="py-2.5 px-3 text-right">Yield</th>
+                      <th className="py-2.5 px-3 text-right w-36">Yield</th>
                       <th className="py-2.5 px-3 text-right">Placed CGPA</th>
                     </tr>
                   </thead>
@@ -2026,8 +3012,15 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                       analytics.branchList.map((b) => {
                         const turnout =
                           b.applied > 0 ? ((b.attended / b.applied) * 100).toFixed(1) : '0.0';
-                        const yieldPct =
-                          b.applied > 0 ? ((b.selected / b.applied) * 100).toFixed(1) : '0.0';
+                        const yieldNum = b.applied > 0 ? (b.selected / b.applied) * 100 : 0;
+                        const yieldColor =
+                          yieldNum >= 25
+                            ? IRON_PALETTE.forest
+                            : yieldNum >= 10
+                            ? IRON_PALETTE.moss
+                            : yieldNum > 0
+                            ? IRON_PALETTE.bronze
+                            : IRON_PALETTE.terracotta;
                         const avgCgpa = b.cgpaCnt > 0 ? (b.cgpaSum / b.cgpaCnt).toFixed(2) : '—';
                         return (
                           <tr key={b.branch} className="hover:bg-[#F9FAF7]">
@@ -2052,8 +3045,24 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                             <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#525E54]">
                               {turnout}%
                             </td>
-                            <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#765B30]">
-                              {yieldPct}%
+                            <td className="py-2.5 px-3 text-right">
+                              <div className="flex items-center justify-end gap-2">
+                                <div className="h-1.5 w-14 rounded-full bg-[#EEF1EC] overflow-hidden hidden sm:block">
+                                  <div
+                                    className="h-full rounded-full"
+                                    style={{
+                                      width: `${Math.min(100, yieldNum)}%`,
+                                      backgroundColor: yieldColor,
+                                    }}
+                                  />
+                                </div>
+                                <span
+                                  className="font-mono tabular-nums font-semibold w-11 text-right"
+                                  style={{ color: yieldColor }}
+                                >
+                                  {yieldNum.toFixed(1)}%
+                                </span>
+                              </div>
                             </td>
                             <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#525E54]">
                               {avgCgpa}
