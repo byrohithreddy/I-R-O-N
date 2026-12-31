@@ -279,20 +279,29 @@ export const ConversionFunnel: React.FC<ConversionFunnelProps> = ({
         </div>
       </div>
 
-      {/* Mobile stacked centered trapezoid bars (< sm viewports) */}
+      {/* Mobile stacked centered trapezoid bars (< sm viewports, tap to inspect) */}
       <div className="sm:hidden space-y-1.5 pt-1">
         {stages.map((stage, idx) => {
-          const widthPct = Math.max(22, (stageWidths[idx] / maxBarW) * 100);
+          const widthPct = Math.max(30, (stageWidths[idx] / maxBarW) * 100);
           const fill = stage.color || DEFAULT_STAGE_COLORS[idx % DEFAULT_STAGE_COLORS.length];
+          const isSelected = hoveredIdx === idx;
           return (
-            <div key={`mob-${stage.id}`} className="flex justify-center">
+            <button
+              key={`mob-${stage.id}`}
+              type="button"
+              onClick={() => setHoveredIdx(isSelected ? null : idx)}
+              className="flex w-full justify-center focus-visible:outline-none"
+              aria-label={`Inspect ${stage.label}: ${stage.count}`}
+            >
               <div
-                className="flex h-7 items-center justify-center rounded-md text-[11px] font-mono font-bold tabular-nums text-white"
+                className={`flex h-9 items-center justify-center rounded-md px-2 text-[11px] font-mono font-bold tabular-nums text-white transition-transform duration-150 ${
+                  isSelected ? 'ring-2 ring-[#1F2B24] scale-[1.02]' : ''
+                }`}
                 style={{ width: `${widthPct}%`, backgroundColor: fill }}
               >
-                {stage.count.toLocaleString()}
+                <span className="truncate">{stage.count.toLocaleString()}</span>
               </div>
-            </div>
+            </button>
           );
         })}
       </div>

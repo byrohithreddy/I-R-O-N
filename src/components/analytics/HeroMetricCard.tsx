@@ -103,14 +103,14 @@ export const HeroMetricCard: React.FC<HeroMetricCardProps> = ({
   const dashOffset = circumference * (1 - clampedGauge / 100);
 
   return (
-    <div className="iron-card p-3.5 flex flex-col justify-between gap-2 min-w-0">
+    <div className="iron-card p-3 sm:p-3.5 flex flex-col justify-between gap-1.5 sm:gap-2 min-w-0">
       {/* Top row: Label & directional trend text (no pill wrapper) */}
-      <div className="flex items-start justify-between gap-1.5 min-w-0">
-        <span className="text-[11.5px] font-medium text-[#525E54] leading-tight truncate">
+      <div className="flex items-start justify-between gap-1 min-w-0">
+        <span className="text-[11px] sm:text-[11.5px] font-medium text-[#525E54] leading-tight truncate">
           {title}
         </span>
         <span
-          className="inline-flex items-center gap-0.5 text-[10.5px] font-mono tabular-nums font-semibold shrink-0 whitespace-nowrap"
+          className="inline-flex items-center gap-0.5 text-[10px] sm:text-[10.5px] font-mono tabular-nums font-semibold shrink-0 whitespace-nowrap"
           style={{ color: trendColor }}
           title={delta.comparisonNote}
         >
@@ -122,23 +122,23 @@ export const HeroMetricCard: React.FC<HeroMetricCardProps> = ({
       {/* Primary KPI numeral */}
       <div className="flex items-baseline gap-1 min-w-0">
         <span
-          className="font-mono tabular-nums text-[22px] sm:text-2xl font-bold leading-none tracking-tight"
+          className="font-mono tabular-nums text-[20px] sm:text-[22px] xl:text-2xl font-bold leading-none tracking-tight"
           style={{ color: isDown && variant === 'gauge' ? IRON_PALETTE.deepClay : IRON_PALETTE.forest }}
         >
           {value}
         </span>
         {unit && (
-          <span className="text-[11px] font-semibold text-[#6B776D] shrink-0">{unit}</span>
+          <span className="text-[10.5px] sm:text-[11px] font-semibold text-[#6B776D] shrink-0">{unit}</span>
         )}
       </div>
 
       {/* Embedded interactive mini chart */}
-      <div className="h-[46px] w-full min-w-0">
+      <div className="h-[40px] sm:h-[46px] w-full min-w-0">
         {variant === 'gauge' ? (
           <div className="flex h-full items-center justify-center relative">
             <svg
               viewBox="0 0 92 48"
-              className="h-[46px] w-[92px] overflow-visible"
+              className="h-[40px] sm:h-[46px] w-[78px] sm:w-[92px] overflow-visible"
               role="img"
               aria-label={`${title} gauge ${clampedGauge.toFixed(1)}%`}
             >

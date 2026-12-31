@@ -221,6 +221,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
   const [genderFilter, setGenderFilter] = useState<string>('ALL');
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
+  const [filtersOpen, setFiltersOpen] = useState<boolean>(false);
 
   // Interactive chart states
   const [funnelMode, setFunnelMode] = useState<'entries' | 'unique'>('entries');
@@ -1197,14 +1198,19 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
         </div>
       </div>
 
-      {/* Unified Filter Toolbar */}
-      <div className="iron-card p-3.5 sm:p-4 space-y-3">
+      {/* Unified Filter Toolbar (collapsible on mobile so hero charts stay above the fold) */}
+      <div className="iron-card p-3 sm:p-4 space-y-2.5 sm:space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-1.5 font-semibold text-[#395144]">
             <Filter className="h-3.5 w-3.5 text-[#4E6C50]" />
             <span>Filter scope</span>
+            {activeFilterCount > 0 && (
+              <span className="font-mono text-[#765B30] font-semibold">
+                · {activeFilterCount} active
+              </span>
+            )}
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#525E54]">
+          <div className="hidden sm:flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#525E54]">
             <span className="inline-flex items-center gap-1">
               <span className="h-2 w-2 rounded-[2px] bg-[#395144]" /> Positive / Growth
             </span>
@@ -1214,12 +1220,18 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
             <span className="inline-flex items-center gap-1">
               <span className="h-2 w-2 rounded-[2px] bg-[#A65D57]" /> Drop / Falling
             </span>
-            {activeFilterCount > 0 && (
-              <span className="font-mono text-[#765B30] font-semibold">
-                · {activeFilterCount} active
-              </span>
-            )}
           </div>
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((prev) => !prev)}
+            className="sm:hidden inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-[#CBD4C7] bg-[#F6F7F4] px-2.5 text-[11.5px] font-semibold text-[#395144]"
+          >
+            <Filter className="h-3 w-3" />
+            <span>{filtersOpen ? 'Hide filters' : 'Filters'}</span>
+            {activeFilterCount > 0 && (
+              <span className="font-mono text-[#765B30]">({activeFilterCount})</span>
+            )}
+          </button>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 text-xs">
@@ -1230,14 +1242,14 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search company, role, location..."
-              className="iron-input h-9 w-full pl-8 pr-7 text-xs"
+              className="iron-input h-10 sm:h-9 w-full pl-8 pr-8 text-xs"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Clear search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-[#6B776D] hover:text-[#1F2B24]"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#6B776D] hover:text-[#1F2B24]"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -1248,7 +1260,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as 'ALL' | DriveStatus)}
             aria-label="Filter by drive status"
-            className="iron-input h-9 px-2.5 text-xs"
+            className={`iron-input h-10 sm:h-9 px-2.5 text-xs ${filtersOpen ? 'block' : 'hidden sm:block'}`}
           >
             {DRIVE_STATUS_OPTIONS.map((st) => (
               <option key={st} value={st}>
@@ -1261,7 +1273,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
             value={branchFilter}
             onChange={(e) => setBranchFilter(e.target.value)}
             aria-label="Filter by branch"
-            className="iron-input h-9 px-2.5 text-xs"
+            className={`iron-input h-10 sm:h-9 px-2.5 text-xs ${filtersOpen ? 'block' : 'hidden sm:block'}`}
           >
             <option value="ALL">All branches</option>
             {branchOptions.map((b) => (
@@ -1275,7 +1287,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
             value={academicYearFilter}
             onChange={(e) => setAcademicYearFilter(e.target.value)}
             aria-label="Filter by academic year"
-            className="iron-input h-9 px-2.5 text-xs"
+            className={`iron-input h-10 sm:h-9 px-2.5 text-xs ${filtersOpen ? 'block' : 'hidden sm:block'}`}
           >
             <option value="ALL">All years</option>
             {yearOptions.map((yr) => (
@@ -1289,7 +1301,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
             value={genderFilter}
             onChange={(e) => setGenderFilter(e.target.value)}
             aria-label="Filter by gender"
-            className="iron-input h-9 px-2.5 text-xs"
+            className={`iron-input h-10 sm:h-9 px-2.5 text-xs ${filtersOpen ? 'block' : 'hidden sm:block'}`}
           >
             <option value="ALL">All genders</option>
             <option value="MALE">Male</option>
@@ -1298,26 +1310,41 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
           </select>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 pt-0.5 text-xs">
-          <div className="flex items-center gap-1.5 text-[#525E54]">
+        <div className={`flex-wrap items-center gap-2 pt-0.5 text-xs ${filtersOpen ? 'flex' : 'hidden sm:flex'}`}>
+          <div className="flex items-center gap-1.5 text-[#525E54] w-full sm:w-auto">
             <Calendar className="h-3.5 w-3.5 text-[#4E6C50]" />
             <span>Drive date:</span>
           </div>
-          <input
-            type="date"
-            value={dateFrom}
-            onChange={(e) => setDateFrom(e.target.value)}
-            aria-label="Drive date from"
-            className="iron-input h-8 px-2.5 text-xs font-mono"
-          />
-          <span className="text-[#6B776D]">to</span>
-          <input
-            type="date"
-            value={dateTo}
-            onChange={(e) => setDateTo(e.target.value)}
-            aria-label="Drive date to"
-            className="iron-input h-8 px-2.5 text-xs font-mono"
-          />
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 w-full sm:w-auto">
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              aria-label="Drive date from"
+              className="iron-input h-10 sm:h-8 px-2.5 text-xs font-mono min-w-0"
+            />
+            <span className="text-[#6B776D]">to</span>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              aria-label="Drive date to"
+              className="iron-input h-10 sm:h-8 px-2.5 text-xs font-mono min-w-0"
+            />
+          </div>
+        </div>
+
+        {/* Compact mobile color key */}
+        <div className="flex sm:hidden flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-[#525E54] pt-0.5 border-t border-[#EEF1EC]">
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-[2px] bg-[#395144]" /> Growth
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-[2px] bg-[#AA8B56]" /> Offers
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="h-2 w-2 rounded-[2px] bg-[#A65D57]" /> Drop
+          </span>
         </div>
       </div>
 
@@ -1343,8 +1370,8 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
         </div>
       ) : (
         <>
-          {/* Hero Strip: 6 Interactive KPI Trend Cards (Area, Bar, Line, Radial Arc Gauge) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+          {/* Hero Strip: 6 Interactive KPI Trend Cards (2×3 on mobile, 3×2 on tablet, 6-col on xl) */}
+          <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5 sm:gap-3">
             <HeroMetricCard
               title="Total Drives"
               value={analytics.totalDrives.toString()}
@@ -1416,7 +1443,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
           {/* Row 1: Tapered Global Funnel + Package vs Yield Bubble Scatter Matrix */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
             {/* Global Conversion Funnel */}
-            <div className="lg:col-span-6 iron-card p-5 flex flex-col justify-between gap-4">
+            <div className="lg:col-span-6 iron-card p-3.5 sm:p-5 flex flex-col min-w-0 justify-between gap-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
@@ -1463,7 +1490,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
             </div>
 
             {/* Bubble Scatter Chart: Package LPA vs Selection Yield % */}
-            <div className="lg:col-span-6 iron-card p-5 flex flex-col gap-3">
+            <div className="lg:col-span-6 iron-card p-3.5 sm:p-5 flex flex-col min-w-0 gap-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
@@ -1493,7 +1520,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                   Add package values (LPA) to drives with applications to plot this matrix.
                 </div>
               ) : (
-                <div className="h-[250px] w-full">
+                <div className="h-[215px] sm:h-[250px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <ScatterChart margin={{ top: 12, right: 16, bottom: 18, left: 0 }}>
                       <CartesianGrid stroke="#EEF1EC" strokeDasharray="3 3" />
@@ -1570,7 +1597,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
           {/* Row 2: Monthly Recruitment Momentum (Area+Bar+Line Combo) + Outcome Radial Rings */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
             {/* Monthly Momentum ComposedChart */}
-            <div className="lg:col-span-7 iron-card p-5 flex flex-col gap-3">
+            <div className="lg:col-span-7 iron-card p-3.5 sm:p-5 flex flex-col min-w-0 gap-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
@@ -1641,7 +1668,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                     )}
                   </div>
 
-                  <div className="h-[250px] w-full">
+                  <div className="h-[215px] sm:h-[250px] w-full">
                     <ResponsiveContainer width="100%" height="100%">
                       <ComposedChart
                         data={analytics.monthlyTrend}
@@ -1797,7 +1824,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
             </div>
 
             {/* Overall Outcome Concentric Radial Bar Chart */}
-            <div className="lg:col-span-5 iron-card p-5 flex flex-col gap-3">
+            <div className="lg:col-span-5 iron-card p-3.5 sm:p-5 flex flex-col min-w-0 gap-3">
               <div>
                 <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
                   <Activity className="h-4 w-4 text-[#4E6C50]" />
@@ -1885,7 +1912,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
           {/* Row 3: Branch Share Treemap + Branch Readiness Radar */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
             {/* Branch Treemap */}
-            <div className="lg:col-span-6 iron-card p-5 flex flex-col gap-3">
+            <div className="lg:col-span-6 iron-card p-3.5 sm:p-5 flex flex-col min-w-0 gap-3">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
@@ -1920,7 +1947,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                   No branch records for {branchMetric}.
                 </div>
               ) : (
-                <div className="h-[255px] w-full">
+                <div className="h-[220px] sm:h-[255px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <Treemap
                       data={branchTreemapData.nodes}
@@ -1956,7 +1983,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
             </div>
 
             {/* Branch Multi-Metric Radar Chart */}
-            <div className="lg:col-span-6 iron-card p-5 flex flex-col gap-3">
+            <div className="lg:col-span-6 iron-card p-3.5 sm:p-5 flex flex-col min-w-0 gap-3">
               <div>
                 <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
                   <RadarIcon className="h-4 w-4 text-[#AA8B56]" />
@@ -1984,7 +2011,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                       </span>
                     ))}
                   </div>
-                  <div className="h-[235px] w-full">
+                  <div className="h-[215px] sm:h-[235px] w-full">
                     <ResponsiveContainer width="100%" height="100%">
                       <RadarChart cx="50%" cy="52%" outerRadius="74%" data={radarData.rows}>
                         <PolarGrid stroke="#DDE3DA" />
@@ -2042,7 +2069,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
           {/* Row 4: Drive Comparison BarChart (Grouped / Stacked) + Package LPA Combo Histogram */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
             {/* Drive Comparison */}
-            <div className="lg:col-span-7 iron-card p-5 flex flex-col gap-3">
+            <div className="lg:col-span-7 iron-card p-3.5 sm:p-5 flex flex-col min-w-0 gap-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
@@ -2133,7 +2160,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                 )}
               </div>
 
-              <div className="h-[260px] w-full">
+              <div className="h-[225px] sm:h-[260px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart
                     data={comparisonDrives}
@@ -2247,7 +2274,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
             </div>
 
             {/* Package (LPA) Pareto Histogram */}
-            <div className="lg:col-span-5 iron-card p-5 flex flex-col gap-3">
+            <div className="lg:col-span-5 iron-card p-3.5 sm:p-5 flex flex-col min-w-0 gap-3">
               <div>
                 <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
                   <Briefcase className="h-4 w-4 text-[#AA8B56]" />
@@ -2270,7 +2297,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                 </span>
               </div>
 
-              <div className="h-[250px] w-full my-auto">
+              <div className="h-[215px] sm:h-[250px] w-full my-auto">
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart
                     data={analytics.pkgBuckets}
@@ -2349,7 +2376,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
           {/* Row 5: Round-Type 100% Stacked Outcome Bar + Academic CGPA Dual-Axis Curve */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
             {/* Round-Type 100% Stacked Bar */}
-            <div className="lg:col-span-6 iron-card p-5 flex flex-col gap-3">
+            <div className="lg:col-span-6 iron-card p-3.5 sm:p-5 flex flex-col min-w-0 gap-3">
               <div>
                 <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
                   <Users className="h-4 w-4 text-[#4E6C50]" />
@@ -2431,7 +2458,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
             </div>
 
             {/* Academic CGPA Dual-Axis Combo */}
-            <div className="lg:col-span-6 iron-card p-5 flex flex-col gap-3">
+            <div className="lg:col-span-6 iron-card p-3.5 sm:p-5 flex flex-col min-w-0 gap-3">
               <div>
                 <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
                   <GraduationCap className="h-4 w-4 text-[#4E6C50]" />
@@ -2457,7 +2484,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                 </span>
               </div>
 
-              <div className="h-[235px] w-full my-auto">
+              <div className="h-[215px] sm:h-[235px] w-full my-auto">
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart
                     data={analytics.cgpaBuckets}
@@ -2519,7 +2546,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
           {/* Row 6: Branch × CGPA Selection Yield Heatmap + Gender Participation Donut */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
             {/* Heatmap Matrix */}
-            <div className="lg:col-span-7 iron-card p-5 flex flex-col gap-3">
+            <div className="lg:col-span-7 iron-card p-3.5 sm:p-5 flex flex-col min-w-0 gap-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
@@ -2653,7 +2680,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
             </div>
 
             {/* Gender Participation Donut & Conversion Bars */}
-            <div className="lg:col-span-5 iron-card p-5 flex flex-col gap-3">
+            <div className="lg:col-span-5 iron-card p-3.5 sm:p-5 flex flex-col min-w-0 gap-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-1.5 text-sm font-bold text-[#395144]">
@@ -2786,7 +2813,7 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
           </div>
 
           {/* Row 7: Sortable Leaderboard Table (By Drive | By Branch) */}
-          <div className="iron-card p-5 space-y-4">
+          <div className="iron-card p-3.5 sm:p-5 space-y-3.5 sm:space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-sm font-bold text-[#395144]">
@@ -2828,7 +2855,76 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
             </div>
 
             {matrixTab === 'drives' ? (
-              <div className="overflow-x-auto rounded-lg border border-[#DDE3DA]">
+              <>
+                {/* Mobile Drive Ledger Cards (< md) */}
+                <div className="space-y-2.5 md:hidden">
+                  {sortedDriveRows.map((row) => {
+                    const yieldColor =
+                      row.conversionRate >= 25
+                        ? IRON_PALETTE.forest
+                        : row.conversionRate >= 10
+                        ? IRON_PALETTE.moss
+                        : row.conversionRate > 0
+                        ? IRON_PALETTE.bronze
+                        : IRON_PALETTE.terracotta;
+                    return (
+                      <button
+                        key={`mob-${row.id}`}
+                        type="button"
+                        onClick={() => onNavigateToDrive(row.id)}
+                        className="w-full text-left rounded-xl border border-[#DDE3DA] bg-[#FCFDFB] p-3.5 space-y-2 active:bg-[#F6F7F4] transition-colors"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-semibold text-sm text-[#1F2B24] truncate">
+                              {row.companyName}
+                            </div>
+                            <div className="text-[11px] text-[#525E54] truncate">
+                              {row.jobRole}
+                            </div>
+                          </div>
+                          <span className={`text-[11px] shrink-0 ${getStatusTextClass(row.status)}`}>
+                            {row.status.charAt(0) + row.status.slice(1).toLowerCase()}
+                          </span>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-mono tabular-nums text-[#525E54]">
+                          <span>{row.driveDate || '—'}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-semibold text-[#1F2B24]">{row.packageLabel}</span>
+                          {row.avgPlacedCgpa !== null && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span>CGPA {row.avgPlacedCgpa.toFixed(2)}</span>
+                            </>
+                          )}
+                        </div>
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#525E54]">
+                            <span>
+                              {row.applied} app · <span className="text-[#4E6C50]">{row.attended} att</span> ·{' '}
+                              <strong className="text-[#395144]">{row.selected} sel</strong>
+                            </span>
+                            <span className="font-bold" style={{ color: yieldColor }}>
+                              {row.conversionRate.toFixed(1)}%
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-[#EEF1EC] overflow-hidden">
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${Math.min(100, row.conversionRate)}%`,
+                                backgroundColor: yieldColor,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop Table (md+) */}
+                <div className="hidden md:block overflow-x-auto rounded-lg border border-[#DDE3DA]">
                 <table className="w-full min-w-[820px] text-left text-xs">
                   <thead className="bg-[#F6F7F4] text-[11px] font-semibold text-[#525E54] border-b border-[#DDE3DA]">
                     <tr>
@@ -2984,9 +3080,69 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                     })}
                   </tbody>
                 </table>
-              </div>
+                </div>
+              </>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-[#DDE3DA]">
+              <>
+                {/* Mobile Branch Matrix Cards (< md) */}
+                <div className="space-y-2.5 md:hidden">
+                  {analytics.branchList.length === 0 ? (
+                    <p className="py-8 text-center text-xs text-[#525E54]">
+                      No branch records available for the active filters.
+                    </p>
+                  ) : (
+                    analytics.branchList.map((b) => {
+                      const turnout =
+                        b.applied > 0 ? ((b.attended / b.applied) * 100).toFixed(1) : '0.0';
+                      const yieldNum = b.applied > 0 ? (b.selected / b.applied) * 100 : 0;
+                      const yieldColor =
+                        yieldNum >= 25
+                          ? IRON_PALETTE.forest
+                          : yieldNum >= 10
+                          ? IRON_PALETTE.moss
+                          : yieldNum > 0
+                          ? IRON_PALETTE.bronze
+                          : IRON_PALETTE.terracotta;
+                      const avgCgpa = b.cgpaCnt > 0 ? (b.cgpaSum / b.cgpaCnt).toFixed(2) : '—';
+                      return (
+                        <div
+                          key={`mob-br-${b.branch}`}
+                          className="rounded-xl border border-[#DDE3DA] bg-[#FCFDFB] p-3.5 space-y-2"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-sm text-[#1F2B24]">{b.branch}</span>
+                            <span className="font-mono tabular-nums text-[11px] font-bold" style={{ color: yieldColor }}>
+                              {yieldNum.toFixed(1)}% yield
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-[#EEF1EC] overflow-hidden">
+                            <div
+                              className="h-full rounded-full"
+                              style={{
+                                width: `${Math.min(100, yieldNum)}%`,
+                                backgroundColor: yieldColor,
+                              }}
+                            />
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[11px] font-mono tabular-nums text-[#525E54]">
+                            <span>{b.drivesSet.size} drives</span>
+                            <span>·</span>
+                            <span>{b.applied} app</span>
+                            <span>·</span>
+                            <span className="text-[#4E6C50]">{b.attended} att ({turnout}%)</span>
+                            <span>·</span>
+                            <strong className="text-[#395144]">{b.selected} sel</strong>
+                            <span>·</span>
+                            <span>CGPA {avgCgpa}</span>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Desktop Table (md+) */}
+                <div className="hidden md:block overflow-x-auto rounded-lg border border-[#DDE3DA]">
                 <table className="w-full min-w-[680px] text-left text-xs">
                   <thead className="bg-[#F6F7F4] text-[11px] font-semibold text-[#525E54] border-b border-[#DDE3DA]">
                     <tr>
@@ -3073,7 +3229,8 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                     )}
                   </tbody>
                 </table>
-              </div>
+                </div>
+              </>
             )}
           </div>
         </>
