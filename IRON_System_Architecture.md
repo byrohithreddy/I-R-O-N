@@ -1741,5 +1741,3 @@ Use these HTML anchors to deep-link into this document.
 | Back to top | `#toc` |
 
 ---
-
-*Generated from the repository source of truth: `schema.sql`, `functions/api/[[route]].ts`, `src/server/*`, `src/services/*`, `workers/iron-notify/*`, `README.md`, `PRODUCT.md`, `DESIGN.md`, `CLOUDFLARE_DEPLOY.md`.*
