@@ -26,12 +26,14 @@ import {
 
 interface CoordinatorViewProps {
   currentUser: User;
+  currentView?: string;
   onRefresh: () => void;
   refreshTick?: number;
 }
 
 export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
   currentUser,
+  currentView,
   onRefresh,
   refreshTick,
 }) => {
@@ -86,6 +88,32 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
   }, [batches, activeBatchId]);
 
   const activeBatch = batches.find((b) => b.id === activeBatchId);
+
+  // Mobile-only pane switcher so coordinators can move cleanly between Batch Management and Active Roster
+  const [mobilePane, setMobilePane] = useState<'batches' | 'roster'>('batches');
+
+  useEffect(() => {
+    if (currentView === 'coordinator-batches') {
+      setMobilePane('batches');
+    }
+  }, [currentView]);
+
+  const currentRoundIndex = rounds.findIndex((r) => r.id === selectedRoundId);
+  const currentBatchIndex = batches.findIndex((b) => b.id === activeBatchId);
+
+  const handleSelectRound = (roundId: string) => {
+    setSelectedRoundId(roundId);
+    const bList = ironStorage.getBatches(roundId);
+    setActiveBatchId(bList.length > 0 ? bList[0].id : '');
+  };
+
+  const handleOpenCreateBatch = () => {
+    setBatchName(`Batch ${batches.length + 1}`);
+    setCapacity(30);
+    setCapacityType('LIMITED');
+    setBatchError(null);
+    setIsCreateBatchOpen(true);
+  };
 
   const studentMap = useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
 
@@ -242,6 +270,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
       setIsCreateBatchOpen(false);
       setBatchName('');
       setActiveBatchId(newB.id);
+      setMobilePane('roster');
       onRefresh();
     } catch (err: any) {
       setBatchError(err.message || 'Error creating batch on server.');
@@ -408,38 +437,97 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6 min-w-0">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#DDE3DA] pb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight text-[#395144]">
-              Coordinator Console: {assignedDrive.companyName}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 border-b border-[#DDE3DA] pb-3 sm:pb-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[#395144] break-words">
+              Coordinator: {assignedDrive.companyName}
             </h1>
             <StatusBadge status={assignedDrive.status} />
           </div>
-          <p className="text-xs text-[#525E54] mt-1">
-            Drive Date: <span className="font-mono text-[#1F2B24]">{assignedDrive.driveDate}</span> · Venue: {assignedDrive.location} · Package: {assignedDrive.package}
+          <p className="text-[11px] sm:text-xs text-[#525E54] mt-1 leading-relaxed">
+            Date: <span className="font-mono text-[#1F2B24]">{assignedDrive.driveDate}</span>
+            <span className="mx-1.5 text-[#C5CFC1]">·</span>
+            <span>{assignedDrive.location}</span>
+            <span className="mx-1.5 text-[#C5CFC1]">·</span>
+            <span className="font-mono text-[#1F2B24]">{assignedDrive.package}</span>
           </p>
         </div>
       </div>
 
-      {/* Round Selection Tabs */}
-      <div className="space-y-2">
+      {/* Round Selection: Mobile Stepper + Dropdown */}
+      <div className="md:hidden rounded-xl border border-[#DDE3DA] bg-white p-3 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#525E54]">
+            Round Navigation
+          </span>
+          <span className="text-[11px] font-mono tabular-nums text-[#395144] font-semibold">
+            {rounds.length > 0 ? `${Math.max(1, currentRoundIndex + 1)} / ${rounds.length}` : '0 / 0'}
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={currentRoundIndex <= 0}
+            onClick={() => handleSelectRound(rounds[currentRoundIndex - 1].id)}
+            aria-label="Previous round"
+            className="min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-lg border border-[#CBD4C7] bg-[#F6F7F4] text-[#395144] active:bg-[#E7ECE5] disabled:opacity-35"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <select
+            aria-label="Select recruitment round"
+            value={selectedRoundId}
+            onChange={(e) => handleSelectRound(e.target.value)}
+            className="min-h-11 flex-1 min-w-0 px-3 text-xs font-semibold text-[#395144] bg-white border border-[#CBD4C7] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4E6C50]/30"
+          >
+            {rounds.map((rnd) => {
+              const count = ironStorage.getCandidates(rnd.id).length;
+              return (
+                <option key={rnd.id} value={rnd.id}>
+                  {rnd.roundName} ({count}){rnd.isFinalRound ? ' · Final' : ''}
+                </option>
+              );
+            })}
+          </select>
+          <button
+            type="button"
+            disabled={currentRoundIndex < 0 || currentRoundIndex >= rounds.length - 1}
+            onClick={() => handleSelectRound(rounds[currentRoundIndex + 1].id)}
+            aria-label="Next round"
+            className="min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-lg border border-[#CBD4C7] bg-[#F6F7F4] text-[#395144] active:bg-[#E7ECE5] disabled:opacity-35"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+        </div>
+        {selectedRound && (
+          <div className="flex items-center justify-between text-[11px] text-[#525E54] pt-0.5">
+            <span className="font-mono tabular-nums">
+              {roundCandidates.length} eligible · {batches.length} {batches.length === 1 ? 'batch' : 'batches'}
+            </span>
+            {selectedRound.isFinalRound && (
+              <span className="px-1.5 py-0.5 rounded bg-[#F0EBCE] text-[#395144] font-semibold text-[10px]">
+                ★ Final Round
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Round Selection Tabs (Desktop) */}
+      <div className="hidden md:block space-y-2">
         <label className="text-xs font-semibold text-[#3E4A40]">Recruitment Rounds:</label>
-        <div className="flex items-center gap-2 overflow-x-auto pb-1">
+        <div className="flex items-center gap-2 overflow-x-auto pb-1 snap-x">
           {rounds.map((rnd) => {
             const count = ironStorage.getCandidates(rnd.id).length;
             const isSelected = rnd.id === selectedRoundId;
             return (
               <button
                 key={rnd.id}
-                onClick={() => {
-                  setSelectedRoundId(rnd.id);
-                  const bList = ironStorage.getBatches(rnd.id);
-                  setActiveBatchId(bList.length > 0 ? bList[0].id : '');
-                }}
-                className={`px-3.5 py-2 text-xs rounded border transition-colors flex items-center gap-2 whitespace-nowrap ${
+                onClick={() => handleSelectRound(rnd.id)}
+                className={`snap-start px-3.5 py-2 text-xs rounded border transition-colors flex items-center gap-2 whitespace-nowrap ${
                   isSelected
                     ? 'bg-[#395144] text-white border-[#395144] font-semibold'
                     : 'bg-white text-[#3E4A40] border-[#CBD4C7] hover:bg-[#F6F7F4]'
@@ -460,23 +548,118 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
         </div>
       </div>
 
+      {/* Mobile Batch Quick-Jump & Pane Toggle */}
+      <div className="md:hidden space-y-2.5">
+        <div className="rounded-xl border border-[#DDE3DA] bg-white p-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#525E54]">
+              Batch Controls
+            </span>
+            <button
+              type="button"
+              onClick={handleOpenCreateBatch}
+              className="min-h-10 inline-flex items-center gap-1.5 px-3 text-xs font-semibold text-white bg-[#395144] active:bg-[#4E6C50] rounded-lg transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              <span>New Batch</span>
+            </button>
+          </div>
+
+          {batches.length > 0 && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={currentBatchIndex <= 0}
+                onClick={() => {
+                  setActiveBatchId(batches[currentBatchIndex - 1].id);
+                  setMobilePane('roster');
+                }}
+                aria-label="Previous batch"
+                className="min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-lg border border-[#CBD4C7] bg-[#F6F7F4] text-[#395144] active:bg-[#E7ECE5] disabled:opacity-35"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <select
+                aria-label="Select batch"
+                value={activeBatchId}
+                onChange={(e) => {
+                  setActiveBatchId(e.target.value);
+                  setMobilePane('roster');
+                }}
+                className="min-h-11 flex-1 min-w-0 px-3 text-xs font-semibold text-[#395144] bg-white border border-[#CBD4C7] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4E6C50]/30"
+              >
+                {batches.map((b) => {
+                  const bCount = ironStorage.getBatchStudents(b.id).length;
+                  const capLabel = b.capacityType === 'LIMITED' ? `${bCount}/${b.capacity}` : `${bCount}`;
+                  return (
+                    <option key={b.id} value={b.id}>
+                      {b.status === 'SUBMITTED' ? '[Frozen] ' : ''}{b.batchName} ({capLabel})
+                    </option>
+                  );
+                })}
+              </select>
+              <button
+                type="button"
+                disabled={currentBatchIndex < 0 || currentBatchIndex >= batches.length - 1}
+                onClick={() => {
+                  setActiveBatchId(batches[currentBatchIndex + 1].id);
+                  setMobilePane('roster');
+                }}
+                aria-label="Next batch"
+                className="min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-lg border border-[#CBD4C7] bg-[#F6F7F4] text-[#395144] active:bg-[#E7ECE5] disabled:opacity-35"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
+          {/* Segmented View Toggle: Batches List vs Active Roster */}
+          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-[#EEF1EC] border border-[#DDE3DA]">
+            <button
+              type="button"
+              onClick={() => setMobilePane('batches')}
+              className={`min-h-10 rounded-md text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 ${
+                mobilePane === 'batches'
+                  ? 'bg-white text-[#395144] shadow-xs'
+                  : 'text-[#525E54]'
+              }`}
+            >
+              <span>Batches</span>
+              <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#EEF1EC] text-[#395144] tabular-nums">
+                {batches.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobilePane('roster')}
+              className={`min-h-10 rounded-md text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 ${
+                mobilePane === 'roster'
+                  ? 'bg-white text-[#395144] shadow-xs'
+                  : 'text-[#525E54]'
+              }`}
+            >
+              <span className="truncate max-w-[95px]">
+                {activeBatch ? activeBatch.batchName : 'Roster'}
+              </span>
+              <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#EEF1EC] text-[#395144] tabular-nums">
+                {currentBatchStudents.length}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+
       {/* Batch Workspace Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6">
         {/* Left Column: Batches List */}
-        <div className="space-y-3">
-          <div className="flex items-center justify-between">
+        <div className={`${mobilePane === 'batches' ? 'block' : 'hidden'} md:block space-y-3`}>
+          <div className="hidden md:flex items-center justify-between">
             <h2 className="text-xs font-semibold text-[#1F2B24] uppercase tracking-wider">
               Batches in {selectedRound?.roundName}
             </h2>
             <button
               type="button"
-              onClick={() => {
-                setBatchName(`Batch ${batches.length + 1}`);
-                setCapacity(30);
-                setCapacityType('LIMITED');
-                setBatchError(null);
-                setIsCreateBatchOpen(true);
-              }}
+              onClick={handleOpenCreateBatch}
               className="inline-flex items-center gap-1 text-xs font-medium text-[#1F2B24] hover:text-[#525E54] hover:underline"
             >
               <Plus className="w-3.5 h-3.5" />
@@ -484,10 +667,18 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
             </button>
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {batches.length === 0 ? (
-              <div className="p-6 text-center text-xs text-[#6B776D] border border-dashed border-[#CBD4C7] rounded">
-                No batches created for this round. Click "New Batch" to begin student distribution.
+              <div className="p-6 text-center text-xs text-[#6B776D] border border-dashed border-[#CBD4C7] rounded-xl space-y-3">
+                <p>No batches created for this round yet.</p>
+                <button
+                  type="button"
+                  onClick={handleOpenCreateBatch}
+                  className="md:hidden min-h-11 px-4 inline-flex items-center gap-1.5 text-xs font-semibold text-white bg-[#395144] rounded-lg"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Create First Batch</span>
+                </button>
               </div>
             ) : (
               batches.map((b) => {
@@ -496,25 +687,34 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                 const isFull = b.capacityType === 'LIMITED' && b.capacity !== null && bStudents.length >= b.capacity;
                 const isSubmitted = b.status === 'SUBMITTED';
                 const bOutcomes = isSubmitted ? getBatchOutcomes(b.id) : null;
+                const fillPct =
+                  b.capacityType === 'LIMITED' && b.capacity
+                    ? Math.min(100, Math.round((bStudents.length / b.capacity) * 100))
+                    : 0;
 
                 return (
                   <div
                     key={b.id}
-                    onClick={() => setActiveBatchId(b.id)}
-                    className={`p-3.5 rounded border cursor-pointer transition-all ${
+                    onClick={() => {
+                      setActiveBatchId(b.id);
+                      setMobilePane('roster');
+                    }}
+                    className={`p-3.5 rounded-xl md:rounded border cursor-pointer transition-all ${
                       isSelected
                         ? 'border-[#395144] bg-[#F6F7F4] shadow-xs'
                         : 'border-[#DDE3DA] bg-white hover:border-[#AAB7A6]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2 mb-1.5">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         {isSubmitted && <Lock className="w-3.5 h-3.5 text-[#525E54] shrink-0" />}
-                        <span className="font-semibold text-xs text-[#395144]">{b.batchName}</span>
+                        <span className="font-semibold text-sm md:text-xs text-[#395144] truncate">
+                          {b.batchName}
+                        </span>
                       </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         {isSubmitted ? (
-                          <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-bold text-[#1F2B24] bg-[#E2E7DF] border border-[#CBD4C7]">
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold text-[#1F2B24] bg-[#E2E7DF] border border-[#CBD4C7]">
                             FROZEN
                           </span>
                         ) : (
@@ -527,30 +727,52 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                               e.stopPropagation();
                               setDeleteBatchCandidate(b);
                             }}
-                            className="text-[#6B776D] hover:text-rose-600 p-0.5"
+                            className="min-h-9 min-w-9 md:min-h-0 md:min-w-0 inline-flex items-center justify-center rounded-lg text-[#6B776D] hover:text-rose-600 active:bg-rose-50 md:p-0.5"
                             title="Delete Batch"
+                            aria-label={`Delete ${b.batchName}`}
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-4 h-4 md:w-3.5 md:h-3.5" />
                           </button>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between text-[11px] text-[#525E54] font-mono">
+                    <div className="flex items-center justify-between text-[11px] text-[#525E54] font-mono tabular-nums">
                       <span>
-                        Capacity: {b.capacityType === 'LIMITED' ? `${bStudents.length} / ${b.capacity}` : `${bStudents.length} / Unlimited`}
+                        {b.capacityType === 'LIMITED'
+                          ? `${bStudents.length} / ${b.capacity} seats`
+                          : `${bStudents.length} / Unlimited`}
                       </span>
-                      {isFull && !isSubmitted && (
+                      {isFull && !isSubmitted ? (
                         <span className="text-[#765B30] font-semibold uppercase">Full</span>
+                      ) : (
+                        <span className="md:hidden text-[#395144] font-sans font-semibold inline-flex items-center gap-0.5">
+                          Open <ChevronRight className="w-3.5 h-3.5" />
+                        </span>
                       )}
                     </div>
 
+                    {b.capacityType === 'LIMITED' && b.capacity ? (
+                      <div className="mt-2 h-1.5 w-full rounded-full bg-[#E5EAE2] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            isSubmitted
+                              ? 'bg-[#6B776D]'
+                              : isFull
+                              ? 'bg-[#AA8B56]'
+                              : 'bg-[#4E6C50]'
+                          }`}
+                          style={{ width: `${fillPct}%` }}
+                        />
+                      </div>
+                    ) : null}
+
                     {/* Quick Outcome Counts for Frozen Batches */}
                     {isSubmitted && bOutcomes && (
-                      <div className="mt-2 pt-2 border-t border-[#DDE3DA] flex items-center justify-between text-[11px] font-mono">
-                        <span className="text-emerald-700 font-bold">{bOutcomes.selected} Selected</span>
+                      <div className="mt-2.5 pt-2 border-t border-[#DDE3DA] grid grid-cols-3 gap-1 text-center text-[11px] font-mono tabular-nums">
+                        <span className="text-emerald-700 font-bold">{bOutcomes.selected} Sel</span>
                         <span className="text-[#765B30] font-bold">{bOutcomes.hold} Hold</span>
-                        <span className="text-rose-700 font-bold">{bOutcomes.rejected} Rejected</span>
+                        <span className="text-rose-700 font-bold">{bOutcomes.rejected} Rej</span>
                       </div>
                     )}
                   </div>
@@ -561,44 +783,55 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
         </div>
 
         {/* Right Column: Active Batch Details & Assigned Students */}
-        <div className="md:col-span-2 space-y-4">
+        <div className={`${mobilePane === 'roster' ? 'block' : 'hidden'} md:block md:col-span-2 space-y-4 min-w-0`}>
           {activeBatch ? (
-            <div className="border border-[#DDE3DA] bg-white rounded-lg p-5 space-y-4">
+            <div className="border border-[#DDE3DA] bg-white rounded-xl md:rounded-lg p-3.5 sm:p-5 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#DDE3DA] pb-3">
-                <div>
-                  <div className="flex items-center gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
                     {activeBatch.status === 'SUBMITTED' && (
                       <Lock className="w-4 h-4 text-[#3E4A40] shrink-0" />
                     )}
-                    <h3 className="text-base font-bold text-[#395144]">{activeBatch.batchName}</h3>
+                    <h3 className="text-base font-bold text-[#395144] break-words">{activeBatch.batchName}</h3>
                     {activeBatch.status === 'SUBMITTED' ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold text-[#1F2B24] bg-[#E2E7DF] border border-[#CBD4C7]">
-                        FROZEN / SUBMITTED
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold text-[#1F2B24] bg-[#E2E7DF] border border-[#CBD4C7]">
+                        FROZEN
                       </span>
                     ) : (
                       <StatusBadge status={activeBatch.status} />
                     )}
                   </div>
-                  <p className="text-xs text-[#525E54] font-mono mt-0.5">
+                  <p className="text-xs text-[#525E54] font-mono tabular-nums mt-0.5">
                     {activeBatch.capacityType === 'LIMITED'
-                      ? `Capacity: ${currentBatchStudents.length} of ${activeBatch.capacity} allocated`
-                      : `Capacity: ${currentBatchStudents.length} allocated (No limit)`}
+                      ? `${currentBatchStudents.length} of ${activeBatch.capacity} allocated`
+                      : `${currentBatchStudents.length} allocated (Unlimited)`}
                   </p>
                 </div>
 
                 {activeBatch.status !== 'SUBMITTED' ? (
-                  <button
-                    type="button"
-                    onClick={handleOpenAssignModal}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#395144] hover:bg-[#4E6C50] rounded transition-colors self-start sm:self-auto"
-                  >
-                    <UserPlus className="w-3.5 h-3.5" />
-                    <span>Assign Students</span>
-                  </button>
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
+                    <button
+                      type="button"
+                      onClick={handleOpenAssignModal}
+                      className="flex-1 sm:flex-none min-h-11 sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-white bg-[#395144] hover:bg-[#4E6C50] rounded-lg sm:rounded transition-colors"
+                    >
+                      <UserPlus className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                      <span>Assign Students</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteBatchCandidate(activeBatch)}
+                      aria-label={`Delete ${activeBatch.batchName}`}
+                      title="Delete Batch"
+                      className="md:hidden min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-600 active:bg-rose-50"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 ) : (
-                  <div className="p-1.5 px-3 bg-[#EEF1EC] border border-[#CBD4C7] rounded text-xs font-semibold text-[#3E4A40] flex items-center gap-1.5 self-start sm:self-auto">
-                    <Lock className="w-3.5 h-3.5 text-[#525E54]" />
-                    <span>READ-ONLY (EVALUATED BY HR)</span>
+                  <div className="py-1.5 px-3 bg-[#EEF1EC] border border-[#CBD4C7] rounded-lg sm:rounded text-[11px] sm:text-xs font-semibold text-[#3E4A40] inline-flex items-center gap-1.5 self-start sm:self-auto">
+                    <Lock className="w-3.5 h-3.5 text-[#525E54] shrink-0" />
+                    <span>Read-only · Evaluated by HR</span>
                   </div>
                 )}
               </div>
@@ -607,46 +840,46 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
               {activeBatch.status === 'SUBMITTED' && (() => {
                 const outcomes = getBatchOutcomes(activeBatch.id);
                 return (
-                  <div className="p-4 bg-[#F6F7F4] border border-[#CBD4C7] rounded-lg space-y-3">
-                    <div className="flex items-center justify-between text-xs">
-                      <div className="flex items-center gap-2 text-[#395144] font-bold">
-                        <Lock className="w-4 h-4 text-[#1F2B24]" />
+                  <div className="p-3 sm:p-4 bg-[#F6F7F4] border border-[#CBD4C7] rounded-lg space-y-2.5 sm:space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-1.5 text-[#395144] font-bold">
+                        <Lock className="w-3.5 h-3.5 text-[#1F2B24]" />
                         <span>BATCH FROZEN & LOCKED</span>
                       </div>
                       <span className="text-[11px] font-mono text-[#525E54]">
-                        Submitted: {activeBatch.submittedAt ? formatIstTimestamp(activeBatch.submittedAt, { hour: '2-digit', minute: '2-digit' }) : 'Official HR Record'}
+                        {activeBatch.submittedAt ? formatIstTimestamp(activeBatch.submittedAt, { hour: '2-digit', minute: '2-digit' }) : 'Official HR Record'}
                       </span>
                     </div>
 
-                    <p className="text-xs text-[#525E54] leading-relaxed">
+                    <p className="hidden sm:block text-xs text-[#525E54] leading-relaxed">
                       Company HR has submitted this batch. Candidate results have been permanently recorded in the database.
                       The breakdown below reflects the official status of all assigned candidates:
                     </p>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
-                      <div className="p-3 bg-emerald-50/70 border border-emerald-300 rounded-lg flex flex-col items-center justify-center text-center">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-800">
-                          Selected (Next Stage / Placed)
+                    <div className="grid grid-cols-3 gap-2 sm:gap-3 pt-0.5">
+                      <div className="p-2 sm:p-3 bg-emerald-50/70 border border-emerald-300 rounded-lg flex flex-col items-center justify-center text-center">
+                        <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-emerald-800">
+                          Selected
                         </span>
-                        <span className="font-mono text-2xl font-extrabold text-[#395144] mt-0.5">
+                        <span className="font-mono tabular-nums text-xl sm:text-2xl font-extrabold text-[#395144] mt-0.5">
                           {outcomes.selected}
                         </span>
                       </div>
 
-                      <div className="p-3 bg-[#FBF6E6] border border-[#CBB682] rounded-lg flex flex-col items-center justify-center text-center">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-[#6A4F22]">
-                          Hold (Carried to Next Round)
+                      <div className="p-2 sm:p-3 bg-[#FBF6E6] border border-[#CBB682] rounded-lg flex flex-col items-center justify-center text-center">
+                        <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-[#6A4F22]">
+                          Hold
                         </span>
-                        <span className="font-mono text-2xl font-extrabold text-[#5C441B] mt-0.5">
+                        <span className="font-mono tabular-nums text-xl sm:text-2xl font-extrabold text-[#5C441B] mt-0.5">
                           {outcomes.hold}
                         </span>
                       </div>
 
-                      <div className="p-3 bg-rose-50/70 border border-rose-300 rounded-lg flex flex-col items-center justify-center text-center">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-rose-800">
-                          Rejected (Discontinued)
+                      <div className="p-2 sm:p-3 bg-rose-50/70 border border-rose-300 rounded-lg flex flex-col items-center justify-center text-center">
+                        <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-rose-800">
+                          Rejected
                         </span>
-                        <span className="font-mono text-2xl font-extrabold text-rose-900 mt-0.5">
+                        <span className="font-mono tabular-nums text-xl sm:text-2xl font-extrabold text-rose-900 mt-0.5">
                           {outcomes.rejected}
                         </span>
                       </div>
@@ -668,23 +901,23 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                         placeholder="Search allocated students..."
                         value={batchSearchTerm}
                         onChange={(e) => setBatchSearchTerm(e.target.value)}
-                        className="w-full pl-8 pr-3 py-1 text-xs border border-[#CBD4C7] rounded focus:outline-none focus:ring-1 focus:ring-[#4E6C50] bg-white"
+                        className="w-full min-h-10 sm:min-h-0 pl-8 pr-3 py-2 sm:py-1 text-xs border border-[#CBD4C7] rounded-lg sm:rounded focus:outline-none focus:ring-1 focus:ring-[#4E6C50] bg-white"
                       />
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between sm:justify-end gap-3 text-xs text-[#525E54]">
-                    <div className="font-mono text-[11px]">
+                    <div className="font-mono tabular-nums text-[11px]">
                       Showing <strong className="text-[#1F2B24]">{totalBatchStudents === 0 ? 0 : batchStartIndex + 1}–{batchEndIndex}</strong> of{' '}
                       <strong className="text-[#1F2B24]">{totalBatchStudents.toLocaleString()}</strong>
                     </div>
 
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1.5">
                       <span className="text-[#6B776D] text-[10px]">Rows:</span>
                       <select
                         value={batchPageSize}
                         onChange={(e) => setBatchPageSize(Number(e.target.value))}
-                        className="px-1.5 py-0.5 text-xs border border-[#CBD4C7] rounded bg-white font-mono focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
+                        className="min-h-9 sm:min-h-0 px-2 py-1 sm:px-1.5 sm:py-0.5 text-xs border border-[#CBD4C7] rounded-lg sm:rounded bg-white font-mono focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
                       >
                         <option value={25}>25</option>
                         <option value={50}>50</option>
@@ -745,7 +978,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleRemoveStudent(bs.studentId)}
-                                  className="min-h-9 px-3 py-1 text-xs font-medium text-rose-700 bg-white border border-rose-200 rounded-lg"
+                                  className="min-h-10 px-3 py-1.5 text-xs font-semibold text-rose-700 bg-white border border-rose-200 rounded-lg active:bg-rose-50"
                                 >
                                   Remove
                                 </button>
@@ -837,109 +1070,137 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
 
                 {/* Batch Table Pagination Controls */}
                 {totalBatchPages > 1 && (
-                  <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 text-xs text-[#3E4A40]">
-                    <div className="font-mono text-[#525E54]">
-                      Page <strong className="text-[#1F2B24]">{safeBatchPage}</strong> of{' '}
-                      <strong className="text-[#1F2B24]">{totalBatchPages}</strong>
-                    </div>
-
-                    <div className="flex items-center gap-1.5 flex-wrap justify-center">
-                      <button
-                        type="button"
-                        disabled={safeBatchPage <= 1}
-                        onClick={() => handleBatchPageChange(1)}
-                        className="p-1 rounded border border-[#CBD4C7] bg-white hover:bg-[#F6F7F4] disabled:opacity-40 disabled:hover:bg-white text-[#3E4A40] transition-colors"
-                        title="First Page"
-                      >
-                        <ChevronsLeft className="w-3.5 h-3.5" />
-                      </button>
-
+                  <>
+                    {/* Simplified touch-friendly mobile pagination */}
+                    <div className="flex sm:hidden items-center justify-between gap-2 pt-2 text-xs">
                       <button
                         type="button"
                         disabled={safeBatchPage <= 1}
                         onClick={() => handleBatchPageChange(safeBatchPage - 1)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#CBD4C7] bg-white hover:bg-[#F6F7F4] disabled:opacity-40 disabled:hover:bg-white text-[#3E4A40] transition-colors"
+                        className="min-h-10 px-3.5 inline-flex items-center gap-1 rounded-lg border border-[#CBD4C7] bg-white font-semibold text-[#3E4A40] active:bg-[#F6F7F4] disabled:opacity-40"
                       >
-                        <ChevronLeft className="w-3.5 h-3.5" />
+                        <ChevronLeft className="w-4 h-4" />
                         <span>Prev</span>
                       </button>
-
-                      {(() => {
-                        const pages: (number | string)[] = [];
-                        if (totalBatchPages <= 7) {
-                          for (let i = 1; i <= totalBatchPages; i++) pages.push(i);
-                        } else {
-                          pages.push(1);
-                          if (safeBatchPage > 3) pages.push('...');
-                          const start = Math.max(2, safeBatchPage - 1);
-                          const end = Math.min(totalBatchPages - 1, safeBatchPage + 1);
-                          for (let i = start; i <= end; i++) {
-                            pages.push(i);
-                          }
-                          if (safeBatchPage < totalBatchPages - 2) pages.push('...');
-                          pages.push(totalBatchPages);
-                        }
-
-                        return pages.map((p, idx) => {
-                          if (typeof p === 'string') {
-                            return (
-                              <span key={`dots-${idx}`} className="px-1 text-[#6B776D] font-mono">
-                                ...
-                              </span>
-                            );
-                          }
-                          const isActive = p === safeBatchPage;
-                          return (
-                            <button
-                              key={p}
-                              type="button"
-                              onClick={() => handleBatchPageChange(p)}
-                              className={`min-w-6 h-6 px-1.5 font-mono text-xs rounded border transition-colors ${
-                                isActive
-                                  ? 'bg-[#395144] text-white border-[#395144] font-bold'
-                                  : 'bg-white text-[#3E4A40] border-[#CBD4C7] hover:bg-[#F6F7F4]'
-                              }`}
-                            >
-                              {p}
-                            </button>
-                          );
-                        });
-                      })()}
-
+                      <span className="font-mono tabular-nums text-[#525E54]">
+                        <strong className="text-[#1F2B24]">{safeBatchPage}</strong> / {totalBatchPages}
+                      </span>
                       <button
                         type="button"
                         disabled={safeBatchPage >= totalBatchPages}
                         onClick={() => handleBatchPageChange(safeBatchPage + 1)}
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#CBD4C7] bg-white hover:bg-[#F6F7F4] disabled:opacity-40 disabled:hover:bg-white text-[#3E4A40] transition-colors"
+                        className="min-h-10 px-3.5 inline-flex items-center gap-1 rounded-lg border border-[#CBD4C7] bg-white font-semibold text-[#3E4A40] active:bg-[#F6F7F4] disabled:opacity-40"
                       >
                         <span>Next</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
+                        <ChevronRight className="w-4 h-4" />
                       </button>
-
-                      <button
-                        type="button"
-                        disabled={safeBatchPage >= totalBatchPages}
-                        onClick={() => handleBatchPageChange(totalBatchPages)}
-                        className="p-1 rounded border border-[#CBD4C7] bg-white hover:bg-[#F6F7F4] disabled:opacity-40 disabled:hover:bg-white text-[#3E4A40] transition-colors"
-                        title="Last Page"
-                      >
-                        <ChevronsRight className="w-3.5 h-3.5" />
-                      </button>
-
-                      <form onSubmit={handleBatchJumpSubmit} className="flex items-center gap-1 pl-2 ml-1 border-l border-[#DDE3DA]">
-                        <span className="text-[10px] text-[#525E54]">Go:</span>
-                        <input
-                          type="number"
-                          min={1}
-                          max={totalBatchPages}
-                          value={batchJumpPageInput}
-                          onChange={(e) => setBatchJumpPageInput(e.target.value)}
-                          placeholder={`${safeBatchPage}`}
-                          className="w-10 px-1 py-0.5 text-xs font-mono text-center border border-[#CBD4C7] rounded bg-white focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
-                        />
-                      </form>
                     </div>
-                  </div>
+
+                    {/* Full desktop pagination */}
+                    <div className="hidden sm:flex items-center justify-between gap-3 pt-2 text-xs text-[#3E4A40]">
+                      <div className="font-mono tabular-nums text-[#525E54]">
+                        Page <strong className="text-[#1F2B24]">{safeBatchPage}</strong> of{' '}
+                        <strong className="text-[#1F2B24]">{totalBatchPages}</strong>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 flex-wrap justify-center">
+                        <button
+                          type="button"
+                          disabled={safeBatchPage <= 1}
+                          onClick={() => handleBatchPageChange(1)}
+                          className="p-1 rounded border border-[#CBD4C7] bg-white hover:bg-[#F6F7F4] disabled:opacity-40 disabled:hover:bg-white text-[#3E4A40] transition-colors"
+                          title="First Page"
+                        >
+                          <ChevronsLeft className="w-3.5 h-3.5" />
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={safeBatchPage <= 1}
+                          onClick={() => handleBatchPageChange(safeBatchPage - 1)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#CBD4C7] bg-white hover:bg-[#F6F7F4] disabled:opacity-40 disabled:hover:bg-white text-[#3E4A40] transition-colors"
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                          <span>Prev</span>
+                        </button>
+
+                        {(() => {
+                          const pages: (number | string)[] = [];
+                          if (totalBatchPages <= 7) {
+                            for (let i = 1; i <= totalBatchPages; i++) pages.push(i);
+                          } else {
+                            pages.push(1);
+                            if (safeBatchPage > 3) pages.push('...');
+                            const start = Math.max(2, safeBatchPage - 1);
+                            const end = Math.min(totalBatchPages - 1, safeBatchPage + 1);
+                            for (let i = start; i <= end; i++) {
+                              pages.push(i);
+                            }
+                            if (safeBatchPage < totalBatchPages - 2) pages.push('...');
+                            pages.push(totalBatchPages);
+                          }
+
+                          return pages.map((p, idx) => {
+                            if (typeof p === 'string') {
+                              return (
+                                <span key={`dots-${idx}`} className="px-1 text-[#6B776D] font-mono">
+                                  ...
+                                </span>
+                              );
+                            }
+                            const isActive = p === safeBatchPage;
+                            return (
+                              <button
+                                key={p}
+                                type="button"
+                                onClick={() => handleBatchPageChange(p)}
+                                className={`min-w-6 h-6 px-1.5 font-mono text-xs rounded border transition-colors ${
+                                  isActive
+                                    ? 'bg-[#395144] text-white border-[#395144] font-bold'
+                                    : 'bg-white text-[#3E4A40] border-[#CBD4C7] hover:bg-[#F6F7F4]'
+                                }`}
+                              >
+                                {p}
+                              </button>
+                            );
+                          });
+                        })()}
+
+                        <button
+                          type="button"
+                          disabled={safeBatchPage >= totalBatchPages}
+                          onClick={() => handleBatchPageChange(safeBatchPage + 1)}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded border border-[#CBD4C7] bg-white hover:bg-[#F6F7F4] disabled:opacity-40 disabled:hover:bg-white text-[#3E4A40] transition-colors"
+                        >
+                          <span>Next</span>
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={safeBatchPage >= totalBatchPages}
+                          onClick={() => handleBatchPageChange(totalBatchPages)}
+                          className="p-1 rounded border border-[#CBD4C7] bg-white hover:bg-[#F6F7F4] disabled:opacity-40 disabled:hover:bg-white text-[#3E4A40] transition-colors"
+                          title="Last Page"
+                        >
+                          <ChevronsRight className="w-3.5 h-3.5" />
+                        </button>
+
+                        <form onSubmit={handleBatchJumpSubmit} className="flex items-center gap-1 pl-2 ml-1 border-l border-[#DDE3DA]">
+                          <span className="text-[10px] text-[#525E54]">Go:</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={totalBatchPages}
+                            value={batchJumpPageInput}
+                            onChange={(e) => setBatchJumpPageInput(e.target.value)}
+                            placeholder={`${safeBatchPage}`}
+                            className="w-10 px-1 py-0.5 text-xs font-mono text-center border border-[#CBD4C7] rounded bg-white focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
+                          />
+                        </form>
+                      </div>
+                    </div>
+                  </>
                 )}
               </div>
             </div>
@@ -974,14 +1235,20 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
               placeholder="e.g. Batch 3 - Technical Panel"
               value={batchName}
               onChange={(e) => setBatchName(e.target.value)}
-              className="w-full px-3 py-1.5 text-xs border border-[#CBD4C7] rounded focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
+              className="w-full min-h-11 sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs border border-[#CBD4C7] rounded-lg sm:rounded focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
             />
           </div>
 
           <div>
-            <label className="block text-[#3E4A40] font-medium mb-1">Capacity Configuration</label>
-            <div className="flex gap-4 pt-1">
-              <label className="flex items-center gap-2 cursor-pointer">
+            <label className="block text-[#3E4A40] font-medium mb-1.5">Capacity Configuration</label>
+            <div className="grid grid-cols-2 gap-2">
+              <label
+                className={`min-h-11 px-3 py-2 flex items-center gap-2 cursor-pointer rounded-lg border text-xs font-medium transition-colors ${
+                  capacityType === 'LIMITED'
+                    ? 'border-[#395144] bg-[#F6F7F4] text-[#395144]'
+                    : 'border-[#CBD4C7] bg-white text-[#525E54]'
+                }`}
+              >
                 <input
                   type="radio"
                   name="capacityType"
@@ -991,7 +1258,13 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                 />
                 <span>Fixed Capacity</span>
               </label>
-              <label className="flex items-center gap-2 cursor-pointer">
+              <label
+                className={`min-h-11 px-3 py-2 flex items-center gap-2 cursor-pointer rounded-lg border text-xs font-medium transition-colors ${
+                  capacityType === 'UNLIMITED'
+                    ? 'border-[#395144] bg-[#F6F7F4] text-[#395144]'
+                    : 'border-[#CBD4C7] bg-white text-[#525E54]'
+                }`}
+              >
                 <input
                   type="radio"
                   name="capacityType"
@@ -999,7 +1272,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                   onChange={() => setCapacityType('UNLIMITED')}
                   className="accent-[#395144]"
                 />
-                <span>No Limit (Unlimited)</span>
+                <span>Unlimited</span>
               </label>
             </div>
           </div>
@@ -1013,7 +1286,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                 required
                 value={capacity}
                 onChange={(e) => setCapacity(parseInt(e.target.value) || 0)}
-                className="w-full px-3 py-1.5 text-xs font-mono border border-[#CBD4C7] rounded focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
+                className="w-full min-h-11 sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs font-mono border border-[#CBD4C7] rounded-lg sm:rounded focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
               />
               <p className="text-[11px] text-[#525E54] mt-1">
                 Backend strictly prevents adding students beyond this threshold.
@@ -1021,17 +1294,17 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2 pt-4 border-t border-[#DDE3DA]">
+          <div className="grid grid-cols-2 sm:flex items-center justify-end gap-2 pt-4 border-t border-[#DDE3DA]">
             <button
               type="button"
               onClick={() => setIsCreateBatchOpen(false)}
-              className="px-3.5 py-1.5 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] rounded hover:bg-[#F6F7F4]"
+              className="min-h-11 sm:min-h-0 px-3.5 py-2 sm:py-1.5 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] rounded-lg sm:rounded hover:bg-[#F6F7F4]"
             >
               Cancel
             </button>
             <button
               type="submit"
-              className="px-4 py-1.5 text-xs font-medium text-white bg-[#395144] hover:bg-[#4E6C50] rounded"
+              className="min-h-11 sm:min-h-0 px-4 py-2 sm:py-1.5 text-xs font-semibold text-white bg-[#395144] hover:bg-[#4E6C50] rounded-lg sm:rounded"
             >
               Create Batch
             </button>
@@ -1063,7 +1336,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
           )}
 
           {/* Search and Select All Toolbar */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-b border-[#DDE3DA] pb-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 border-b border-[#DDE3DA] pb-3">
             <div className="relative w-full sm:w-64">
               <span className="absolute inset-y-0 left-0 flex items-center pl-2.5 pointer-events-none text-[#6B776D]">
                 <Search className="w-3.5 h-3.5" />
@@ -1073,34 +1346,34 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                 placeholder="Search candidates..."
                 value={assignSearch}
                 onChange={(e) => setAssignSearch(e.target.value)}
-                className="w-full pl-8 pr-3 py-1.5 text-xs border border-[#CBD4C7] rounded focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
+                className="w-full min-h-10 sm:min-h-0 pl-8 pr-3 py-2 sm:py-1.5 text-xs border border-[#CBD4C7] rounded-lg sm:rounded focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
               />
             </div>
 
-            <div className="flex items-center gap-3 self-start sm:self-auto">
+            <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={handleSelectAll}
-                className="flex items-center gap-1.5 text-xs font-semibold text-[#1F2B24] hover:text-[#525E54]"
+                className="min-h-10 sm:min-h-0 px-2 sm:px-0 -ml-2 sm:ml-0 rounded-lg flex items-center gap-1.5 text-xs font-semibold text-[#1F2B24] hover:text-[#525E54] active:bg-[#F6F7F4]"
               >
                 {selectedStudentIds.size > 0 && selectedStudentIds.size === unassignedInView.length ? (
                   <CheckSquare className="w-4 h-4 text-[#1F2B24]" />
                 ) : (
                   <Square className="w-4 h-4 text-[#6B776D]" />
                 )}
-                <span>Select All ({unassignedInView.length} Available)</span>
+                <span>Select All ({unassignedInView.length})</span>
               </button>
 
-              <span className="text-[#6B776D]">|</span>
+              <span className="hidden sm:inline text-[#6B776D]">|</span>
 
-              <span className="font-mono font-medium text-[#3E4A40]">
+              <span className="font-mono tabular-nums font-semibold text-[#395144] bg-[#EEF1EC] px-2 py-1 rounded">
                 {selectedStudentIds.size} Selected
               </span>
             </div>
           </div>
 
           {/* Candidates List with Single-Round Conflict Protection */}
-          <div className="max-h-72 overflow-y-auto border border-[#DDE3DA] rounded divide-y divide-[#DDE3DA]">
+          <div className="max-h-[48vh] sm:max-h-72 overflow-y-auto border border-[#DDE3DA] rounded-lg divide-y divide-[#DDE3DA]">
             {eligibleCandidatesForModal.length === 0 ? (
               <div className="p-8 text-center text-[#6B776D]">
                 No eligible candidates found for this round.
@@ -1116,7 +1389,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                         handleToggleStudent(student!.id);
                       }
                     }}
-                    className={`p-3 flex items-center justify-between gap-3 transition-colors ${
+                    className={`min-h-[56px] p-3 flex items-center justify-between gap-2.5 transition-colors ${
                       isAssigned
                         ? 'bg-[#F6F7F4] opacity-60 cursor-not-allowed'
                         : isSelected
@@ -1124,38 +1397,39 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                         : 'hover:bg-[#F6F7F4] cursor-pointer'
                     }`}
                   >
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
                       <div className="shrink-0">
                         {isAssigned ? (
-                          <div className="w-4 h-4 rounded border border-[#CBD4C7] bg-[#E2E7DF]" />
+                          <div className="w-5 h-5 sm:w-4 sm:h-4 rounded border border-[#CBD4C7] bg-[#E2E7DF]" />
                         ) : isSelected ? (
-                          <CheckSquare className="w-4 h-4 text-[#1F2B24]" />
+                          <CheckSquare className="w-5 h-5 sm:w-4 sm:h-4 text-[#1F2B24]" />
                         ) : (
-                          <Square className="w-4 h-4 text-[#C5CFC1]" />
+                          <Square className="w-5 h-5 sm:w-4 sm:h-4 text-[#C5CFC1]" />
                         )}
                       </div>
-                      <div>
-                        <div className="font-semibold text-[#395144] flex items-center gap-2">
-                          <span>{student!.fullName}</span>
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[#395144] flex flex-wrap items-center gap-1.5">
+                          <span className="truncate">{student!.fullName}</span>
                           {candidate.entryStatus === 'HOLD' && (
-                            <span className="px-1.5 py-0.2 text-[10px] font-semibold text-[#6A4F22] bg-[#FBF6E6] border border-[#DFD0A8] rounded">
-                              HOLD Carry-Over
+                            <span className="px-1.5 py-0.5 text-[10px] font-semibold text-[#6A4F22] bg-[#FBF6E6] border border-[#DFD0A8] rounded">
+                              HOLD
                             </span>
                           )}
                         </div>
-                        <div className="text-[11px] text-[#525E54] font-mono">
-                          {student!.rollNumber} · {student!.branch} · CGPA {student!.cgpa.toFixed(2)}
+                        <div className="text-[11px] text-[#525E54] font-mono truncate">
+                          {student!.rollNumber} · {student!.branch} · {student!.cgpa.toFixed(2)}
                         </div>
                       </div>
                     </div>
 
                     <div className="text-right shrink-0">
                       {isAssigned ? (
-                        <span className="text-[11px] font-mono text-[#525E54] bg-[#E2E7DF] px-2 py-0.5 rounded">
-                          Already Assigned in Round
+                        <span className="text-[10px] sm:text-[11px] font-mono text-[#525E54] bg-[#E2E7DF] px-1.5 sm:px-2 py-0.5 rounded">
+                          <span className="sm:hidden">Assigned</span>
+                          <span className="hidden sm:inline">Already Assigned in Round</span>
                         </span>
                       ) : (
-                        <span className="text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                        <span className="text-[10px] sm:text-[11px] font-medium text-emerald-700 bg-emerald-50 px-1.5 sm:px-2 py-0.5 rounded border border-emerald-200">
                           Eligible
                         </span>
                       )}
@@ -1168,27 +1442,28 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
 
           {/* Modal Candidate Pagination Controls */}
           {totalModalPages > 1 && (
-            <div className="flex items-center justify-between pt-1 text-xs text-[#525E54] font-mono">
-              <div>
-                Showing {modalStartIndex + 1}–{modalEndIndex} of {totalModalCandidates} candidates
+            <div className="flex items-center justify-between pt-1 text-xs text-[#525E54] font-mono tabular-nums">
+              <div className="text-[11px]">
+                <span className="hidden sm:inline">Showing </span>
+                {modalStartIndex + 1}–{modalEndIndex} of {totalModalCandidates}
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   disabled={safeModalPage <= 1}
                   onClick={() => setModalCurrentPage((p) => Math.max(1, p - 1))}
-                  className="px-2 py-1 border border-[#CBD4C7] rounded bg-white hover:bg-[#F6F7F4] disabled:opacity-40"
+                  className="min-h-10 sm:min-h-0 px-3 sm:px-2 py-1 border border-[#CBD4C7] rounded-lg sm:rounded bg-white hover:bg-[#F6F7F4] disabled:opacity-40"
                 >
                   Prev
                 </button>
-                <span className="px-2 text-[#1F2B24] font-bold">
+                <span className="px-1.5 text-[#1F2B24] font-bold">
                   {safeModalPage} / {totalModalPages}
                 </span>
                 <button
                   type="button"
                   disabled={safeModalPage >= totalModalPages}
                   onClick={() => setModalCurrentPage((p) => Math.min(totalModalPages, p + 1))}
-                  className="px-2 py-1 border border-[#CBD4C7] rounded bg-white hover:bg-[#F6F7F4] disabled:opacity-40"
+                  className="min-h-10 sm:min-h-0 px-3 sm:px-2 py-1 border border-[#CBD4C7] rounded-lg sm:rounded bg-white hover:bg-[#F6F7F4] disabled:opacity-40"
                 >
                   Next
                 </button>
@@ -1197,11 +1472,11 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
           )}
 
           {/* Action Footer */}
-          <div className="flex items-center justify-between pt-3 border-t border-[#DDE3DA]">
+          <div className="grid grid-cols-2 sm:flex items-center justify-between gap-2 pt-3 border-t border-[#DDE3DA]">
             <button
               type="button"
               onClick={() => setIsAssignOpen(false)}
-              className="px-3.5 py-1.5 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] rounded hover:bg-[#F6F7F4]"
+              className="min-h-11 sm:min-h-0 px-3.5 py-2 sm:py-1.5 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] rounded-lg sm:rounded hover:bg-[#F6F7F4]"
             >
               Cancel
             </button>
@@ -1209,7 +1484,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
               type="button"
               disabled={selectedStudentIds.size === 0}
               onClick={handleConfirmAssignment}
-              className="px-4 py-1.5 text-xs font-medium text-white bg-[#395144] hover:bg-[#4E6C50] disabled:bg-[#C6CFC3] rounded transition-colors"
+              className="min-h-11 sm:min-h-0 px-4 py-2 sm:py-1.5 text-xs font-semibold text-white bg-[#395144] hover:bg-[#4E6C50] disabled:bg-[#C6CFC3] rounded-lg sm:rounded transition-colors"
             >
               Add {selectedStudentIds.size} Students
             </button>

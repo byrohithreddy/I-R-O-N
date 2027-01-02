@@ -322,6 +322,7 @@ export default function App() {
         {currentUser && currentUser.role === 'COORDINATOR' && currentView !== 'about' && (
           <CoordinatorView
             currentUser={currentUser}
+            currentView={currentView}
             onRefresh={handleRefresh}
             refreshTick={refreshTick}
           />
