@@ -251,9 +251,6 @@ export const HrEvaluationView: React.FC<HrEvaluationViewProps> = ({
     );
   }
 
-  const currentRoundIndex = rounds.findIndex((r) => r.id === selectedRoundId);
-  const currentBatchIndex = batches.findIndex((b) => b.id === selectedBatchId);
-
   const handleSelectRound = (roundId: string) => {
     setSelectedRoundId(roundId);
     const bList = ironStorage.getBatches(roundId);
@@ -269,17 +266,18 @@ export const HrEvaluationView: React.FC<HrEvaluationViewProps> = ({
   return (
     <div className="space-y-4 sm:space-y-6 min-w-0">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 border-b border-[#DDE3DA] pb-3 sm:pb-4">
+      <div className="flex items-center justify-between gap-2 border-b border-[#DDE3DA] pb-2.5 sm:pb-4">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[#395144]">
-              Recruiter Evaluation Console
+          <div className="flex items-center gap-2 min-w-0">
+            <h1 className="text-base sm:text-xl font-bold tracking-tight text-[#395144] truncate">
+              <span className="sm:hidden">{assignedDrive.companyName}</span>
+              <span className="hidden sm:inline">Recruiter Evaluation Console</span>
             </h1>
-            <span className="font-semibold text-[11px] sm:text-xs px-2 py-0.5 rounded bg-[#EEF1EC] border border-[#CBD4C7] text-[#395144]">
+            <span className="hidden sm:inline font-semibold text-xs px-2 py-0.5 rounded bg-[#EEF1EC] border border-[#CBD4C7] text-[#395144]">
               {assignedDrive.companyName}
             </span>
           </div>
-          <p className="text-[11px] sm:text-xs text-[#525E54] mt-1 leading-relaxed">
+          <p className="hidden sm:block text-xs text-[#525E54] mt-1 leading-relaxed">
             Official candidate scoring and batch freezing. Submissions immediately update the recruitment pool.
           </p>
         </div>
@@ -288,153 +286,52 @@ export const HrEvaluationView: React.FC<HrEvaluationViewProps> = ({
           <button
             type="button"
             onClick={handleExportBatchCSV}
-            className="min-h-10 sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] hover:bg-[#F6F7F4] rounded-lg sm:rounded transition-colors w-full sm:w-auto shrink-0"
+            aria-label="Export Batch CSV"
+            title="Export Batch CSV"
+            className="h-9 w-9 sm:h-auto sm:w-auto sm:px-3 sm:py-1.5 inline-flex items-center justify-center gap-1.5 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] hover:bg-[#F6F7F4] rounded-lg sm:rounded transition-colors shrink-0"
           >
-            <Download className="w-3.5 h-3.5 text-[#525E54]" />
-            <span>Export Batch CSV</span>
+            <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#525E54]" />
+            <span className="hidden sm:inline">Export Batch CSV</span>
           </button>
         )}
       </div>
 
-      {/* Mobile Combined Round & Batch Navigator */}
-      <div className="md:hidden rounded-xl border border-[#DDE3DA] bg-white p-3 space-y-3">
-        {/* Round Stepper + Dropdown */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#525E54]">
-              Stage / Round
-            </span>
-            <div className="flex items-center gap-1.5">
-              {isFinalRound && (
-                <span className="px-1.5 py-0.5 bg-[#F0EBCE] text-[#395144] font-bold rounded text-[10px]">
-                  FINAL · NO HOLD
-                </span>
-              )}
-              <span className="text-[11px] font-mono tabular-nums font-semibold text-[#395144]">
-                {rounds.length > 0 ? `${Math.max(1, currentRoundIndex + 1)} / ${rounds.length}` : '0 / 0'}
-              </span>
-            </div>
+      {/* Mobile Single-Row Round & Batch Picker */}
+      <div className="md:hidden grid grid-cols-2 gap-2">
+        <select
+          aria-label="Select interview round"
+          value={selectedRoundId}
+          onChange={(e) => handleSelectRound(e.target.value)}
+          className="h-10 min-w-0 px-2.5 text-xs font-semibold text-[#395144] bg-white border border-[#CBD4C7] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4E6C50]/25"
+        >
+          {rounds.map((rnd) => (
+            <option key={rnd.id} value={rnd.id}>
+              {rnd.roundName}{rnd.isFinalRound ? ' ★' : ''}
+            </option>
+          ))}
+        </select>
+
+        {batches.length === 0 ? (
+          <div className="h-10 px-2.5 flex items-center text-[11px] text-[#6B776D] bg-[#F6F7F4] border border-dashed border-[#CBD4C7] rounded-lg truncate">
+            No batches yet
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={currentRoundIndex <= 0}
-              onClick={() => handleSelectRound(rounds[currentRoundIndex - 1].id)}
-              aria-label="Previous round"
-              className="min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-lg border border-[#CBD4C7] bg-[#F6F7F4] text-[#395144] active:bg-[#E7ECE5] disabled:opacity-35"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <select
-              aria-label="Select interview round"
-              value={selectedRoundId}
-              onChange={(e) => handleSelectRound(e.target.value)}
-              className="min-h-11 flex-1 min-w-0 px-3 text-xs font-semibold text-[#395144] bg-white border border-[#CBD4C7] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4E6C50]/30"
-            >
-              {rounds.map((rnd) => (
-                <option key={rnd.id} value={rnd.id}>
-                  {rnd.roundName}{rnd.isFinalRound ? ' (Final · No Hold)' : ''}
+        ) : (
+          <select
+            aria-label="Select batch to evaluate"
+            value={selectedBatchId}
+            onChange={(e) => handleSelectBatch(e.target.value)}
+            className="h-10 min-w-0 px-2.5 text-xs font-semibold text-[#395144] bg-white border border-[#CBD4C7] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4E6C50]/25"
+          >
+            {batches.map((b) => {
+              const bsCount = ironStorage.getBatchStudents(b.id).length;
+              return (
+                <option key={b.id} value={b.id}>
+                  {b.status === 'SUBMITTED' ? 'Locked · ' : ''}{b.batchName} ({bsCount})
                 </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={currentRoundIndex < 0 || currentRoundIndex >= rounds.length - 1}
-              onClick={() => handleSelectRound(rounds[currentRoundIndex + 1].id)}
-              aria-label="Next round"
-              className="min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-lg border border-[#CBD4C7] bg-[#F6F7F4] text-[#395144] active:bg-[#E7ECE5] disabled:opacity-35"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        {/* Batch Stepper + Dropdown */}
-        <div className="space-y-1.5 pt-2 border-t border-[#EEF1EC]">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#525E54]">
-              Batch
-            </span>
-            <span className="text-[11px] font-mono tabular-nums font-semibold text-[#395144]">
-              {batches.length > 0 ? `${Math.max(1, currentBatchIndex + 1)} / ${batches.length}` : '0 / 0'}
-            </span>
-          </div>
-          {batches.length === 0 ? (
-            <div className="text-xs text-[#6B776D] py-1">
-              No batches created yet by student coordinators for this round.
-            </div>
-          ) : (
-            <>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={currentBatchIndex <= 0}
-                  onClick={() => handleSelectBatch(batches[currentBatchIndex - 1].id)}
-                  aria-label="Previous batch"
-                  className="min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-lg border border-[#CBD4C7] bg-[#F6F7F4] text-[#395144] active:bg-[#E7ECE5] disabled:opacity-35"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <select
-                  aria-label="Select batch to evaluate"
-                  value={selectedBatchId}
-                  onChange={(e) => handleSelectBatch(e.target.value)}
-                  className="min-h-11 flex-1 min-w-0 px-3 text-xs font-semibold text-[#395144] bg-white border border-[#CBD4C7] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4E6C50]/30"
-                >
-                  {batches.map((b) => {
-                    const bsCount = ironStorage.getBatchStudents(b.id).length;
-                    return (
-                      <option key={b.id} value={b.id}>
-                        {b.status === 'SUBMITTED' ? '[Frozen] ' : ''}{b.batchName} ({bsCount})
-                      </option>
-                    );
-                  })}
-                </select>
-                <button
-                  type="button"
-                  disabled={currentBatchIndex < 0 || currentBatchIndex >= batches.length - 1}
-                  onClick={() => handleSelectBatch(batches[currentBatchIndex + 1].id)}
-                  aria-label="Next batch"
-                  className="min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-lg border border-[#CBD4C7] bg-[#F6F7F4] text-[#395144] active:bg-[#E7ECE5] disabled:opacity-35"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-
-              {batches.length > 1 && (
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 snap-x">
-                  {batches.map((b) => {
-                    const isSelected = b.id === selectedBatchId;
-                    const isSubmitted = b.status === 'SUBMITTED';
-                    const bsCount = ironStorage.getBatchStudents(b.id).length;
-                    return (
-                      <button
-                        key={b.id}
-                        type="button"
-                        onClick={() => handleSelectBatch(b.id)}
-                        className={`snap-start min-h-9 px-2.5 rounded-lg border text-[11px] font-medium whitespace-nowrap inline-flex items-center gap-1.5 shrink-0 ${
-                          isSelected
-                            ? 'bg-[#395144] text-white border-[#395144] font-semibold'
-                            : 'bg-[#F6F7F4] text-[#3E4A40] border-[#DDE3DA]'
-                        }`}
-                      >
-                        {isSubmitted ? (
-                          <Lock className={`w-3 h-3 ${isSelected ? 'text-[#F0EBCE]' : 'text-[#525E54]'}`} />
-                        ) : (
-                          <Clock className={`w-3 h-3 ${isSelected ? 'text-[#F0EBCE]' : 'text-emerald-600'}`} />
-                        )}
-                        <span>{b.batchName}</span>
-                        <span className={`font-mono text-[10px] tabular-nums ${isSelected ? 'text-[#F0EBCE]' : 'text-[#6B776D]'}`}>
-                          {bsCount}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </>
-          )}
-        </div>
+              );
+            })}
+          </select>
+        )}
       </div>
 
       {/* Rounds Selector (Desktop) */}
@@ -505,20 +402,20 @@ export const HrEvaluationView: React.FC<HrEvaluationViewProps> = ({
 
       {/* Evaluation Main Card */}
       {selectedBatch ? (
-        <div className="border border-[#DDE3DA] bg-white rounded-xl md:rounded-lg p-3.5 sm:p-5 space-y-4 sm:space-y-5">
+        <div className="border border-[#DDE3DA] bg-white rounded-xl md:rounded-lg p-3 sm:p-5 space-y-3 sm:space-y-5">
           {/* Header of Batch */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#DDE3DA] pb-3 sm:pb-4">
+          <div className="flex items-start sm:items-center justify-between gap-2.5 border-b border-[#DDE3DA] pb-2.5 sm:pb-4">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-base font-bold text-[#395144] break-words">{selectedBatch.batchName}</h3>
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <h3 className="text-sm sm:text-base font-bold text-[#395144] truncate">{selectedBatch.batchName}</h3>
                 <StatusBadge status={selectedBatch.status} />
                 {isFinalRound && (
-                  <span className="text-[10px] sm:text-[11px] font-semibold text-[#395144] bg-[#F0EBCE] border border-[#CBB682] px-2 py-0.5 rounded">
-                    Final Placement Round
+                  <span className="text-[10px] sm:text-[11px] font-semibold text-[#395144] bg-[#F0EBCE] border border-[#CBB682] px-1.5 sm:px-2 py-0.5 rounded">
+                    Final
                   </span>
                 )}
               </div>
-              <p className="text-[11px] sm:text-xs text-[#525E54] mt-1 leading-relaxed">
+              <p className="hidden sm:block text-xs text-[#525E54] mt-1 leading-relaxed">
                 {isFinalRound ? (
                   <span>
                     <strong>Rule 22:</strong> Only <strong>SELECT</strong> allowed. Selected candidates are placed; untouched are rejected on submit.
@@ -529,6 +426,9 @@ export const HrEvaluationView: React.FC<HrEvaluationViewProps> = ({
                   </span>
                 )}
               </p>
+              <p className="sm:hidden text-[11px] text-[#525E54] mt-0.5">
+                {isFinalRound ? 'SELECT only · others auto-reject' : 'SELECT / HOLD · others auto-reject'}
+              </p>
             </div>
 
             {/* Submit / Edit Batch CTA (HR-only edit permission even after submission) */}
@@ -537,56 +437,60 @@ export const HrEvaluationView: React.FC<HrEvaluationViewProps> = ({
                 type="button"
                 disabled={batchStudents.length === 0}
                 onClick={() => setIsSubmitConfirmOpen(true)}
-                className="min-h-11 sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#395144] hover:bg-[#4E6C50] disabled:bg-[#C6CFC3] rounded-lg sm:rounded transition-colors w-full sm:w-auto shrink-0 shadow-xs"
+                className="h-9 sm:h-auto shrink-0 inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 sm:py-2 text-xs font-semibold text-white bg-[#395144] hover:bg-[#4E6C50] disabled:bg-[#C6CFC3] rounded-lg sm:rounded transition-colors shadow-xs"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>Submit & Freeze Batch</span>
+                <span className="sm:hidden">Submit</span>
+                <span className="hidden sm:inline">Submit & Freeze Batch</span>
               </button>
             ) : isEditingSubmitted ? (
-              <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+              <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsEditingSubmitted(false)}
-                  className="min-h-11 sm:min-h-0 px-3 py-2 sm:py-1.5 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] rounded-lg sm:rounded hover:bg-[#F6F7F4] transition-colors"
+                  className="h-9 sm:h-auto px-2.5 sm:px-3 sm:py-1.5 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] rounded-lg sm:rounded hover:bg-[#F6F7F4] transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsSubmitConfirmOpen(true)}
-                  className="min-h-11 sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 sm:py-1.5 text-xs font-semibold text-white bg-[#395144] hover:bg-[#4E6C50] rounded-lg sm:rounded transition-colors shadow-xs"
+                  className="h-9 sm:h-auto inline-flex items-center justify-center gap-1 px-3 sm:px-4 sm:py-1.5 text-xs font-semibold text-white bg-[#395144] hover:bg-[#4E6C50] rounded-lg sm:rounded transition-colors shadow-xs"
                 >
                   <Check className="w-3.5 h-3.5" />
-                  <span>Save & Re-Freeze</span>
+                  <span className="sm:hidden">Save</span>
+                  <span className="hidden sm:inline">Save & Re-Freeze</span>
                 </button>
               </div>
             ) : (
-              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto">
-                <div className="py-1.5 px-2.5 bg-[#EEF1EC] border border-[#CBD4C7] rounded-lg sm:rounded text-[11px] sm:text-xs font-mono text-[#3E4A40] inline-flex items-center gap-1.5">
+              <div className="flex items-center gap-2 shrink-0">
+                <div className="hidden sm:inline-flex py-1.5 px-2.5 bg-[#EEF1EC] border border-[#CBD4C7] rounded text-xs font-mono text-[#3E4A40] items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5 text-[#525E54]" />
                   <span>FROZEN</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsEditingSubmitted(true)}
-                  className="flex-1 sm:flex-none min-h-11 sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-semibold text-[#395144] bg-white border border-[#CBD4C7] hover:bg-[#F6F7F4] rounded-lg sm:rounded transition-colors shadow-xs"
+                  className="h-9 sm:h-auto inline-flex items-center justify-center gap-1.5 px-3 sm:py-1.5 text-xs font-semibold text-[#395144] bg-white border border-[#CBD4C7] hover:bg-[#F6F7F4] rounded-lg sm:rounded transition-colors shadow-xs"
                   title="Modify submitted evaluations (HR Only)"
                 >
                   <Edit3 className="w-3.5 h-3.5 text-[#3E4A40]" />
-                  <span>Edit Evaluation</span>
+                  <span className="sm:hidden">Edit</span>
+                  <span className="hidden sm:inline">Edit Evaluation</span>
                 </button>
               </div>
             )}
           </div>
 
-          {/* Frozen Banner or Edit Mode Banner */}
+          {/* Frozen Banner or Edit Mode Banner (Desktop + concise on mobile) */}
           {isBatchSubmitted && (
             isEditingSubmitted ? (
-              <div className="p-3 bg-[#FBF6E6] border border-[#CBB682] rounded-lg sm:rounded text-xs text-[#5C441B] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-xs">
-                <div className="flex items-start gap-2">
-                  <AlertTriangle className="w-4 h-4 text-[#765B30] shrink-0 mt-0.5" />
-                  <span className="leading-relaxed">
-                    <strong>HR Edit Mode Active:</strong> Modify decisions below, then tap <strong>Save & Re-Freeze</strong> to update next-round and placement records.
+              <div className="px-3 py-2 sm:p-3 bg-[#FBF6E6] border border-[#CBB682] rounded-lg sm:rounded text-[11px] sm:text-xs text-[#5C441B] flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#765B30] shrink-0" />
+                  <span>
+                    <strong className="sm:hidden">Editing submitted batch</strong>
+                    <span className="hidden sm:inline"><strong>HR Edit Mode Active:</strong> Modify decisions below, then tap <strong>Save & Re-Freeze</strong> to update next-round and placement records.</span>
                   </span>
                 </div>
                 <div className="hidden sm:flex items-center gap-2 shrink-0">
@@ -608,78 +512,85 @@ export const HrEvaluationView: React.FC<HrEvaluationViewProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="p-3 bg-[#F6F7F4] border border-[#CBD4C7] rounded-lg sm:rounded text-xs text-[#3E4A40] flex items-start gap-2">
-                <Lock className="w-4 h-4 text-[#525E54] shrink-0 mt-0.5" />
-                <span className="leading-relaxed">
-                  <strong>Locked & Submitted:</strong> Submitted on {selectedBatch.submittedAt ? formatIstTimestamp(selectedBatch.submittedAt) : 'N/A'}. Tap <strong>Edit Evaluation</strong> if changes are required.
+              <div className="px-3 py-2 sm:p-3 bg-[#F6F7F4] border border-[#CBD4C7] rounded-lg sm:rounded text-[11px] sm:text-xs text-[#3E4A40] flex items-center gap-2">
+                <Lock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#525E54] shrink-0" />
+                <span className="truncate sm:whitespace-normal">
+                  <strong>Locked</strong> · {selectedBatch.submittedAt ? formatIstTimestamp(selectedBatch.submittedAt) : 'Submitted'}
+                  <span className="hidden sm:inline">. Tap <strong>Edit Evaluation</strong> if changes are required.</span>
                 </span>
               </div>
             )
           )}
 
-          {/* Live Decision Counter (Visible when drafting or editing) */}
+          {/* Live Decision Counter: compact 1-line strip on mobile, 3 clear cards on desktop */}
           {(!isBatchSubmitted || isEditingSubmitted) && batchStudents.length > 0 && (
-            <div className={`grid ${isFinalRound ? 'grid-cols-2' : 'grid-cols-3'} gap-2 sm:gap-3 text-center text-xs`}>
-              <div className="p-2 sm:p-2.5 bg-emerald-50/60 border border-emerald-200 rounded-lg sm:rounded">
-                <span className="text-emerald-800 block text-[10px] sm:text-[11px] font-semibold">
-                  <span className="sm:hidden">Select</span>
-                  <span className="hidden sm:inline">To be SELECTED</span>
-                </span>
-                <span className="font-mono tabular-nums text-lg font-bold text-[#395144]">{currentSelects}</span>
+            <>
+              <div className="sm:hidden flex items-center justify-around py-1.5 px-2 bg-[#F6F7F4] border border-[#DDE3DA] rounded-lg text-[11px] font-mono tabular-nums">
+                <span className="text-emerald-800 font-semibold">{currentSelects} Select</span>
+                {!isFinalRound && (
+                  <>
+                    <span className="text-[#CBD4C7]">·</span>
+                    <span className="text-[#6A4F22] font-semibold">{currentHolds} Hold</span>
+                  </>
+                )}
+                <span className="text-[#CBD4C7]">·</span>
+                <span className="text-rose-800 font-semibold">{currentNone} Reject</span>
               </div>
-              {!isFinalRound && (
-                <div className="p-2 sm:p-2.5 bg-[#FBF6E6] border border-[#DFD0A8] rounded-lg sm:rounded">
-                  <span className="text-[#6A4F22] block text-[10px] sm:text-[11px] font-semibold">
-                    <span className="sm:hidden">Hold</span>
-                    <span className="hidden sm:inline">To be HELD (Pending)</span>
-                  </span>
-                  <span className="font-mono tabular-nums text-lg font-bold text-[#5C441B]">{currentHolds}</span>
+
+              <div className={`hidden sm:grid ${isFinalRound ? 'grid-cols-2' : 'grid-cols-3'} gap-3 text-center text-xs`}>
+                <div className="p-2.5 bg-emerald-50/60 border border-emerald-200 rounded">
+                  <span className="text-emerald-800 block text-[11px] font-semibold">To be SELECTED</span>
+                  <span className="font-mono tabular-nums text-lg font-bold text-[#395144]">{currentSelects}</span>
                 </div>
-              )}
-              <div className="p-2 sm:p-2.5 bg-rose-50/60 border border-rose-200 rounded-lg sm:rounded">
-                <span className="text-rose-800 block text-[10px] sm:text-[11px] font-semibold">
-                  <span className="sm:hidden">Auto-Reject</span>
-                  <span className="hidden sm:inline">No Action (Auto-Reject)</span>
-                </span>
-                <span className="font-mono tabular-nums text-lg font-bold text-rose-900">{currentNone}</span>
+                {!isFinalRound && (
+                  <div className="p-2.5 bg-[#FBF6E6] border border-[#DFD0A8] rounded">
+                    <span className="text-[#6A4F22] block text-[11px] font-semibold">To be HELD (Pending)</span>
+                    <span className="font-mono tabular-nums text-lg font-bold text-[#5C441B]">{currentHolds}</span>
+                  </div>
+                )}
+                <div className="p-2.5 bg-rose-50/60 border border-rose-200 rounded">
+                  <span className="text-rose-800 block text-[11px] font-semibold">No Action (Auto-Reject)</span>
+                  <span className="font-mono tabular-nums text-lg font-bold text-rose-900">{currentNone}</span>
+                </div>
               </div>
-            </div>
+            </>
           )}
 
           {/* Search, Filter and Results Toolbar */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3 bg-[#F6F7F4] p-2.5 sm:p-3 rounded-lg border border-[#DDE3DA]">
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 sm:gap-3 w-full md:w-auto">
-              <div className="relative w-full sm:w-64">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 sm:gap-3 sm:bg-[#F6F7F4] sm:p-3 sm:rounded-lg sm:border sm:border-[#DDE3DA]">
+            <div className="flex items-center gap-2 w-full md:w-auto">
+              <div className="relative flex-1 sm:w-64 sm:flex-none">
                 <span className="absolute inset-y-0 left-0 flex items-center pl-2.5 pointer-events-none text-[#6B776D]">
                   <Search className="w-3.5 h-3.5" />
                 </span>
                 <input
                   type="text"
-                  placeholder="Search by name, roll no, branch..."
+                  placeholder="Search name, roll, branch..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full min-h-10 sm:min-h-0 pl-8 pr-3 py-2 sm:py-1.5 text-xs border border-[#CBD4C7] rounded-lg sm:rounded focus:outline-none focus:ring-1 focus:ring-[#4E6C50] bg-white"
+                  className="w-full h-10 sm:h-auto pl-8 pr-3 py-1.5 text-xs border border-[#CBD4C7] rounded-lg sm:rounded focus:outline-none focus:ring-1 focus:ring-[#4E6C50] bg-white"
                 />
               </div>
 
-              <div className="flex items-center gap-2 text-xs">
-                <span className="text-[#525E54] font-medium shrink-0">Decision:</span>
+              <div className="flex items-center gap-2 text-xs shrink-0">
+                <span className="hidden sm:inline text-[#525E54] font-medium">Decision:</span>
                 <select
+                  aria-label="Filter by decision"
                   value={actionFilter}
                   onChange={(e) => setActionFilter(e.target.value as any)}
-                  className="flex-1 sm:flex-none min-h-10 sm:min-h-0 px-2.5 py-2 sm:py-1.5 text-xs border border-[#CBD4C7] rounded-lg sm:rounded focus:outline-none focus:ring-1 focus:ring-[#4E6C50] bg-white"
+                  className="h-10 sm:h-auto px-2 sm:px-2.5 py-1.5 text-xs border border-[#CBD4C7] rounded-lg sm:rounded focus:outline-none focus:ring-1 focus:ring-[#4E6C50] bg-white"
                 >
-                  <option value="ALL">All Decisions</option>
-                  <option value="SELECT">To be SELECTED</option>
-                  {!isFinalRound && <option value="HOLD">To be HELD</option>}
-                  <option value="NONE">No Action (Auto-Reject)</option>
+                  <option value="ALL">All</option>
+                  <option value="SELECT">Selected</option>
+                  {!isFinalRound && <option value="HOLD">Hold</option>}
+                  <option value="NONE">Rejected</option>
                 </select>
               </div>
             </div>
 
-            {/* Range Counter and Rows Selector */}
-            <div className="flex items-center justify-between sm:justify-end gap-3 text-xs text-[#525E54]">
-              <div className="font-mono tabular-nums text-[11px] sm:text-xs">
+            {/* Range Counter and Rows Selector (desktop only to keep mobile spacious) */}
+            <div className="hidden sm:flex items-center justify-end gap-3 text-xs text-[#525E54]">
+              <div className="font-mono tabular-nums">
                 Showing <strong className="text-[#1F2B24]">{totalBatchStudents === 0 ? 0 : startIndex + 1}–{endIndex}</strong> of{' '}
                 <strong className="text-[#1F2B24]">{totalBatchStudents.toLocaleString()}</strong>
               </div>
@@ -689,7 +600,7 @@ export const HrEvaluationView: React.FC<HrEvaluationViewProps> = ({
                 <select
                   value={pageSize}
                   onChange={(e) => setPageSize(Number(e.target.value))}
-                  className="min-h-9 sm:min-h-0 px-2 py-1 text-xs border border-[#CBD4C7] rounded-lg sm:rounded bg-white font-mono focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
+                  className="px-2 py-1 text-xs border border-[#CBD4C7] rounded bg-white font-mono focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
                 >
                   <option value={25}>25</option>
                   <option value={50}>50</option>
@@ -724,13 +635,9 @@ export const HrEvaluationView: React.FC<HrEvaluationViewProps> = ({
                             {s?.branch} · CGPA <span className="font-mono font-semibold text-[#1F2B24]">{s?.cgpa.toFixed(2)}</span>
                           </div>
                         </div>
-                        {isBatchSubmitted && !isEditingSubmitted ? (
+                        {isBatchSubmitted && !isEditingSubmitted && (
                           <StatusBadge status={finalResult || (currentAction === 'SELECT' ? 'SELECTED' : currentAction === 'HOLD' ? 'HOLD' : 'REJECTED')} />
-                        ) : currentAction === 'NONE' ? (
-                          <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold text-rose-700 bg-rose-50 border border-rose-200">
-                            Auto-Reject
-                          </span>
-                        ) : null}
+                        )}
                       </div>
                       {(!isBatchSubmitted || isEditingSubmitted) && (
                         <div className={`grid gap-2 pt-2 border-t border-[#EEF1EC] ${!isFinalRound ? 'grid-cols-2' : 'grid-cols-1'}`}>
@@ -986,8 +893,8 @@ export const HrEvaluationView: React.FC<HrEvaluationViewProps> = ({
             </>
           )}
 
-          {/* Mobile Bottom Submit / Save Action after scrolling through candidate cards */}
-          {(!isBatchSubmitted || isEditingSubmitted) && batchStudents.length > 0 && (
+          {/* Mobile Bottom Submit / Save Action only after scrolling through longer lists */}
+          {(!isBatchSubmitted || isEditingSubmitted) && paginatedBatchStudents.length > 5 && (
             <div className="md:hidden pt-3 border-t border-[#DDE3DA]">
               {!isBatchSubmitted ? (
                 <button

@@ -98,9 +98,6 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
     }
   }, [currentView]);
 
-  const currentRoundIndex = rounds.findIndex((r) => r.id === selectedRoundId);
-  const currentBatchIndex = batches.findIndex((b) => b.id === activeBatchId);
-
   const handleSelectRound = (roundId: string) => {
     setSelectedRoundId(roundId);
     const bList = ironStorage.getBatches(roundId);
@@ -439,79 +436,78 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
   return (
     <div className="space-y-4 sm:space-y-6 min-w-0">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 border-b border-[#DDE3DA] pb-3 sm:pb-4">
+      <div className="flex items-center justify-between gap-2 border-b border-[#DDE3DA] pb-2.5 sm:pb-4">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-lg sm:text-xl font-bold tracking-tight text-[#395144] break-words">
-              Coordinator: {assignedDrive.companyName}
+          <div className="flex items-center gap-2 min-w-0">
+            <h1 className="text-base sm:text-xl font-bold tracking-tight text-[#395144] truncate">
+              <span className="hidden sm:inline">Coordinator: </span>
+              {assignedDrive.companyName}
             </h1>
             <StatusBadge status={assignedDrive.status} />
           </div>
-          <p className="text-[11px] sm:text-xs text-[#525E54] mt-1 leading-relaxed">
-            Date: <span className="font-mono text-[#1F2B24]">{assignedDrive.driveDate}</span>
+          <p className="text-[11px] sm:text-xs text-[#525E54] mt-0.5 truncate">
+            <span className="font-mono text-[#1F2B24]">{assignedDrive.driveDate}</span>
             <span className="mx-1.5 text-[#C5CFC1]">·</span>
-            <span>{assignedDrive.location}</span>
-            <span className="mx-1.5 text-[#C5CFC1]">·</span>
+            <span className="hidden sm:inline">{assignedDrive.location}<span className="mx-1.5 text-[#C5CFC1]">·</span></span>
             <span className="font-mono text-[#1F2B24]">{assignedDrive.package}</span>
           </p>
         </div>
       </div>
 
-      {/* Round Selection: Mobile Stepper + Dropdown */}
-      <div className="md:hidden rounded-xl border border-[#DDE3DA] bg-white p-3 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#525E54]">
-            Round Navigation
-          </span>
-          <span className="text-[11px] font-mono tabular-nums text-[#395144] font-semibold">
-            {rounds.length > 0 ? `${Math.max(1, currentRoundIndex + 1)} / ${rounds.length}` : '0 / 0'}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={currentRoundIndex <= 0}
-            onClick={() => handleSelectRound(rounds[currentRoundIndex - 1].id)}
-            aria-label="Previous round"
-            className="min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-lg border border-[#CBD4C7] bg-[#F6F7F4] text-[#395144] active:bg-[#E7ECE5] disabled:opacity-35"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <select
-            aria-label="Select recruitment round"
-            value={selectedRoundId}
-            onChange={(e) => handleSelectRound(e.target.value)}
-            className="min-h-11 flex-1 min-w-0 px-3 text-xs font-semibold text-[#395144] bg-white border border-[#CBD4C7] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4E6C50]/30"
-          >
-            {rounds.map((rnd) => {
-              const count = ironStorage.getCandidates(rnd.id).length;
-              return (
-                <option key={rnd.id} value={rnd.id}>
-                  {rnd.roundName} ({count}){rnd.isFinalRound ? ' · Final' : ''}
-                </option>
-              );
-            })}
-          </select>
-          <button
-            type="button"
-            disabled={currentRoundIndex < 0 || currentRoundIndex >= rounds.length - 1}
-            onClick={() => handleSelectRound(rounds[currentRoundIndex + 1].id)}
-            aria-label="Next round"
-            className="min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-lg border border-[#CBD4C7] bg-[#F6F7F4] text-[#395144] active:bg-[#E7ECE5] disabled:opacity-35"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-        {selectedRound && (
-          <div className="flex items-center justify-between text-[11px] text-[#525E54] pt-0.5">
-            <span className="font-mono tabular-nums">
-              {roundCandidates.length} eligible · {batches.length} {batches.length === 1 ? 'batch' : 'batches'}
-            </span>
-            {selectedRound.isFinalRound && (
-              <span className="px-1.5 py-0.5 rounded bg-[#F0EBCE] text-[#395144] font-semibold text-[10px]">
-                ★ Final Round
-              </span>
-            )}
+      {/* Mobile Single-Row Navigation (minimal chrome, zero clutter) */}
+      <div className="md:hidden">
+        {mobilePane === 'batches' ? (
+          <div className="flex items-center gap-2">
+            <select
+              aria-label="Select recruitment round"
+              value={selectedRoundId}
+              onChange={(e) => handleSelectRound(e.target.value)}
+              className="h-10 flex-1 min-w-0 px-3 text-xs font-semibold text-[#395144] bg-white border border-[#CBD4C7] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4E6C50]/25"
+            >
+              {rounds.map((rnd) => {
+                const count = ironStorage.getCandidates(rnd.id).length;
+                return (
+                  <option key={rnd.id} value={rnd.id}>
+                    {rnd.roundName} ({count}){rnd.isFinalRound ? ' ★' : ''}
+                  </option>
+                );
+              })}
+            </select>
+            <button
+              type="button"
+              onClick={handleOpenCreateBatch}
+              className="h-10 shrink-0 inline-flex items-center gap-1 px-3.5 text-xs font-semibold text-white bg-[#395144] active:bg-[#4E6C50] rounded-lg transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Batch</span>
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setMobilePane('batches')}
+              className="h-10 shrink-0 inline-flex items-center gap-1 px-2.5 text-xs font-semibold text-[#395144] bg-white border border-[#CBD4C7] rounded-lg active:bg-[#F6F7F4]"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              <span>Batches</span>
+            </button>
+            <select
+              aria-label="Switch batch"
+              value={activeBatchId}
+              onChange={(e) => setActiveBatchId(e.target.value)}
+              className="h-10 flex-1 min-w-0 px-3 text-xs font-semibold text-[#395144] bg-white border border-[#CBD4C7] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4E6C50]/25"
+            >
+              {batches.map((b) => {
+                const bCount = ironStorage.getBatchStudents(b.id).length;
+                const capLabel = b.capacityType === 'LIMITED' ? `${bCount}/${b.capacity}` : `${bCount}`;
+                return (
+                  <option key={b.id} value={b.id}>
+                    {b.status === 'SUBMITTED' ? 'Locked · ' : ''}{b.batchName} ({capLabel})
+                  </option>
+                );
+              })}
+            </select>
           </div>
         )}
       </div>
@@ -545,107 +541,6 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
               </button>
             );
           })}
-        </div>
-      </div>
-
-      {/* Mobile Batch Quick-Jump & Pane Toggle */}
-      <div className="md:hidden space-y-2.5">
-        <div className="rounded-xl border border-[#DDE3DA] bg-white p-3 space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#525E54]">
-              Batch Controls
-            </span>
-            <button
-              type="button"
-              onClick={handleOpenCreateBatch}
-              className="min-h-10 inline-flex items-center gap-1.5 px-3 text-xs font-semibold text-white bg-[#395144] active:bg-[#4E6C50] rounded-lg transition-colors"
-            >
-              <Plus className="w-4 h-4" />
-              <span>New Batch</span>
-            </button>
-          </div>
-
-          {batches.length > 0 && (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={currentBatchIndex <= 0}
-                onClick={() => {
-                  setActiveBatchId(batches[currentBatchIndex - 1].id);
-                  setMobilePane('roster');
-                }}
-                aria-label="Previous batch"
-                className="min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-lg border border-[#CBD4C7] bg-[#F6F7F4] text-[#395144] active:bg-[#E7ECE5] disabled:opacity-35"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <select
-                aria-label="Select batch"
-                value={activeBatchId}
-                onChange={(e) => {
-                  setActiveBatchId(e.target.value);
-                  setMobilePane('roster');
-                }}
-                className="min-h-11 flex-1 min-w-0 px-3 text-xs font-semibold text-[#395144] bg-white border border-[#CBD4C7] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4E6C50]/30"
-              >
-                {batches.map((b) => {
-                  const bCount = ironStorage.getBatchStudents(b.id).length;
-                  const capLabel = b.capacityType === 'LIMITED' ? `${bCount}/${b.capacity}` : `${bCount}`;
-                  return (
-                    <option key={b.id} value={b.id}>
-                      {b.status === 'SUBMITTED' ? '[Frozen] ' : ''}{b.batchName} ({capLabel})
-                    </option>
-                  );
-                })}
-              </select>
-              <button
-                type="button"
-                disabled={currentBatchIndex < 0 || currentBatchIndex >= batches.length - 1}
-                onClick={() => {
-                  setActiveBatchId(batches[currentBatchIndex + 1].id);
-                  setMobilePane('roster');
-                }}
-                aria-label="Next batch"
-                className="min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-lg border border-[#CBD4C7] bg-[#F6F7F4] text-[#395144] active:bg-[#E7ECE5] disabled:opacity-35"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-
-          {/* Segmented View Toggle: Batches List vs Active Roster */}
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-[#EEF1EC] border border-[#DDE3DA]">
-            <button
-              type="button"
-              onClick={() => setMobilePane('batches')}
-              className={`min-h-10 rounded-md text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 ${
-                mobilePane === 'batches'
-                  ? 'bg-white text-[#395144] shadow-xs'
-                  : 'text-[#525E54]'
-              }`}
-            >
-              <span>Batches</span>
-              <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#EEF1EC] text-[#395144] tabular-nums">
-                {batches.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobilePane('roster')}
-              className={`min-h-10 rounded-md text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 ${
-                mobilePane === 'roster'
-                  ? 'bg-white text-[#395144] shadow-xs'
-                  : 'text-[#525E54]'
-              }`}
-            >
-              <span className="truncate max-w-[95px]">
-                {activeBatch ? activeBatch.batchName : 'Roster'}
-              </span>
-              <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[#EEF1EC] text-[#395144] tabular-nums">
-                {currentBatchStudents.length}
-              </span>
-            </button>
-          </div>
         </div>
       </div>
 
@@ -809,27 +704,16 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                 </div>
 
                 {activeBatch.status !== 'SUBMITTED' ? (
-                  <div className="flex items-center gap-2 w-full sm:w-auto">
-                    <button
-                      type="button"
-                      onClick={handleOpenAssignModal}
-                      className="flex-1 sm:flex-none min-h-11 sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-white bg-[#395144] hover:bg-[#4E6C50] rounded-lg sm:rounded transition-colors"
-                    >
-                      <UserPlus className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-                      <span>Assign Students</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteBatchCandidate(activeBatch)}
-                      aria-label={`Delete ${activeBatch.batchName}`}
-                      title="Delete Batch"
-                      className="md:hidden min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-600 active:bg-rose-50"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={handleOpenAssignModal}
+                    className="w-full sm:w-auto min-h-10 sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-white bg-[#395144] hover:bg-[#4E6C50] rounded-lg sm:rounded transition-colors"
+                  >
+                    <UserPlus className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+                    <span>Assign Students</span>
+                  </button>
                 ) : (
-                  <div className="py-1.5 px-3 bg-[#EEF1EC] border border-[#CBD4C7] rounded-lg sm:rounded text-[11px] sm:text-xs font-semibold text-[#3E4A40] inline-flex items-center gap-1.5 self-start sm:self-auto">
+                  <div className="hidden sm:inline-flex py-1.5 px-3 bg-[#EEF1EC] border border-[#CBD4C7] rounded text-xs font-semibold text-[#3E4A40] items-center gap-1.5 self-auto">
                     <Lock className="w-3.5 h-3.5 text-[#525E54] shrink-0" />
                     <span>Read-only · Evaluated by HR</span>
                   </div>
