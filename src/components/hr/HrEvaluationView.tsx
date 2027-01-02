@@ -91,6 +91,9 @@ export const HrEvaluationView: React.FC<HrEvaluationViewProps> = ({
   // HR Edit mode for already submitted batches
   const [isEditingSubmitted, setIsEditingSubmitted] = useState(false);
 
+  // Mobile-only pane switcher matching Coordinator flow: Batches list -> Evaluate batch
+  const [mobilePane, setMobilePane] = useState<'batches' | 'evaluate'>('batches');
+
   // Submit Batch Confirmation Dialog
   const [isSubmitConfirmOpen, setIsSubmitConfirmOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -251,11 +254,40 @@ export const HrEvaluationView: React.FC<HrEvaluationViewProps> = ({
     );
   }
 
+  // Outcome / draft progress summary for mobile HR batch cards (read-only helper)
+  const getBatchSummary = (batchId: string) => {
+    const bStudents = ironStorage.getBatchStudents(batchId);
+    const bEvals = ironStorage.getEvaluations(batchId);
+    const bEvalMap = new Map(bEvals.map((e) => [e.studentId, e.action]));
+    const bResults = roundResults.filter((rr) => rr.batchId === batchId);
+    const bResultMap = new Map(bResults.map((rr) => [rr.studentId, rr.result]));
+
+    let selected = 0;
+    let hold = 0;
+    let rejected = 0;
+
+    bStudents.forEach((bs) => {
+      const outcome =
+        bResultMap.get(bs.studentId) ||
+        (bEvalMap.get(bs.studentId) === 'SELECT'
+          ? 'SELECTED'
+          : bEvalMap.get(bs.studentId) === 'HOLD' && !isFinalRound
+          ? 'HOLD'
+          : 'REJECTED');
+      if (outcome === 'SELECTED') selected++;
+      else if (outcome === 'HOLD' && !isFinalRound) hold++;
+      else rejected++;
+    });
+
+    return { selected, hold, rejected, total: bStudents.length };
+  };
+
   const handleSelectRound = (roundId: string) => {
     setSelectedRoundId(roundId);
     const bList = ironStorage.getBatches(roundId);
     setSelectedBatchId(bList.length > 0 ? bList[0].id : '');
     setIsEditingSubmitted(false);
+    setMobilePane('batches');
   };
 
   const handleSelectBatch = (batchId: string) => {
@@ -288,7 +320,7 @@ export const HrEvaluationView: React.FC<HrEvaluationViewProps> = ({
             onClick={handleExportBatchCSV}
             aria-label="Export Batch CSV"
             title="Export Batch CSV"
-            className="h-9 w-9 sm:h-auto sm:w-auto sm:px-3 sm:py-1.5 inline-flex items-center justify-center gap-1.5 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] hover:bg-[#F6F7F4] rounded-lg sm:rounded transition-colors shrink-0"
+            className={`${mobilePane === 'evaluate' ? 'inline-flex' : 'hidden sm:inline-flex'} h-9 w-9 sm:h-auto sm:w-auto sm:px-3 sm:py-1.5 items-center justify-center gap-1.5 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] hover:bg-[#F6F7F4] rounded-lg sm:rounded transition-colors shrink-0`}
           >
             <Download className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[#525E54]" />
             <span className="hidden sm:inline">Export Batch CSV</span>
@@ -296,41 +328,136 @@ export const HrEvaluationView: React.FC<HrEvaluationViewProps> = ({
         )}
       </div>
 
-      {/* Mobile Single-Row Round & Batch Picker */}
-      <div className="md:hidden grid grid-cols-2 gap-2">
-        <select
-          aria-label="Select interview round"
-          value={selectedRoundId}
-          onChange={(e) => handleSelectRound(e.target.value)}
-          className="h-10 min-w-0 px-2.5 text-xs font-semibold text-[#395144] bg-white border border-[#CBD4C7] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4E6C50]/25"
-        >
-          {rounds.map((rnd) => (
-            <option key={rnd.id} value={rnd.id}>
-              {rnd.roundName}{rnd.isFinalRound ? ' ★' : ''}
-            </option>
-          ))}
-        </select>
+      {/* Mobile Single-Row Navigation (mirrors Coordinator flow) */}
+      <div className="md:hidden space-y-3">
+        {mobilePane === 'batches' ? (
+          <>
+            <div className="flex items-center gap-2">
+              <select
+                aria-label="Select interview round"
+                value={selectedRoundId}
+                onChange={(e) => handleSelectRound(e.target.value)}
+                className="h-10 flex-1 min-w-0 px-3 text-xs font-semibold text-[#395144] bg-white border border-[#CBD4C7] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4E6C50]/25"
+              >
+                {rounds.map((rnd) => {
+                  const bCount = ironStorage.getBatches(rnd.id).length;
+                  return (
+                    <option key={rnd.id} value={rnd.id}>
+                      {rnd.roundName} ({bCount} {bCount === 1 ? 'batch' : 'batches'}){rnd.isFinalRound ? ' ★' : ''}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
 
-        {batches.length === 0 ? (
-          <div className="h-10 px-2.5 flex items-center text-[11px] text-[#6B776D] bg-[#F6F7F4] border border-dashed border-[#CBD4C7] rounded-lg truncate">
-            No batches yet
-          </div>
+            <div className="space-y-2.5">
+              {batches.length === 0 ? (
+                <div className="p-6 text-center text-xs text-[#6B776D] border border-dashed border-[#CBD4C7] rounded-xl">
+                  No batches created yet by student coordinators for this round.
+                </div>
+              ) : (
+                batches.map((b) => {
+                  const isSubmitted = b.status === 'SUBMITTED';
+                  const isSelected = b.id === selectedBatchId;
+                  const summary = getBatchSummary(b.id);
+                  const hasDraftDecisions = !isSubmitted && (summary.selected > 0 || summary.hold > 0);
+
+                  return (
+                    <div
+                      key={b.id}
+                      onClick={() => {
+                        handleSelectBatch(b.id);
+                        setMobilePane('evaluate');
+                      }}
+                      className={`p-3.5 rounded-xl border cursor-pointer transition-all active:scale-[0.99] ${
+                        isSelected
+                          ? 'border-[#395144] bg-[#F6F7F4] shadow-xs'
+                          : 'border-[#DDE3DA] bg-white hover:border-[#AAB7A6]'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2 mb-1.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          {isSubmitted ? (
+                            <Lock className="w-3.5 h-3.5 text-[#525E54] shrink-0" />
+                          ) : (
+                            <Clock className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          )}
+                          <span className="font-semibold text-sm text-[#395144] truncate">
+                            {b.batchName}
+                          </span>
+                        </div>
+                        <div className="shrink-0">
+                          {isSubmitted ? (
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold text-[#1F2B24] bg-[#E2E7DF] border border-[#CBD4C7]">
+                              FROZEN
+                            </span>
+                          ) : (
+                            <StatusBadge status={b.status} />
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] text-[#525E54] font-mono tabular-nums">
+                        <span>
+                          {summary.total} {summary.total === 1 ? 'candidate' : 'candidates'}
+                        </span>
+                        <span className="text-[#395144] font-sans font-semibold inline-flex items-center gap-0.5">
+                          {isSubmitted ? 'View / Edit' : 'Evaluate'}
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </span>
+                      </div>
+
+                      {isSubmitted ? (
+                        <div className={`mt-2.5 pt-2 border-t border-[#DDE3DA] grid ${isFinalRound ? 'grid-cols-2' : 'grid-cols-3'} gap-1 text-center text-[11px] font-mono tabular-nums`}>
+                          <span className="text-emerald-700 font-bold">{summary.selected} Sel</span>
+                          {!isFinalRound && (
+                            <span className="text-[#765B30] font-bold">{summary.hold} Hold</span>
+                          )}
+                          <span className="text-rose-700 font-bold">{summary.rejected} Rej</span>
+                        </div>
+                      ) : hasDraftDecisions ? (
+                        <div className="mt-2 pt-2 border-t border-[#EEF1EC] flex items-center gap-3 text-[11px] font-mono tabular-nums text-[#525E54]">
+                          <span className="text-emerald-700 font-semibold">{summary.selected} Sel</span>
+                          {!isFinalRound && summary.hold > 0 && (
+                            <span className="text-[#765B30] font-semibold">{summary.hold} Hold</span>
+                          )}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </>
         ) : (
-          <select
-            aria-label="Select batch to evaluate"
-            value={selectedBatchId}
-            onChange={(e) => handleSelectBatch(e.target.value)}
-            className="h-10 min-w-0 px-2.5 text-xs font-semibold text-[#395144] bg-white border border-[#CBD4C7] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4E6C50]/25"
-          >
-            {batches.map((b) => {
-              const bsCount = ironStorage.getBatchStudents(b.id).length;
-              return (
-                <option key={b.id} value={b.id}>
-                  {b.status === 'SUBMITTED' ? 'Locked · ' : ''}{b.batchName} ({bsCount})
-                </option>
-              );
-            })}
-          </select>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setIsEditingSubmitted(false);
+                setMobilePane('batches');
+              }}
+              className="h-10 shrink-0 inline-flex items-center gap-1 px-2.5 text-xs font-semibold text-[#395144] bg-white border border-[#CBD4C7] rounded-lg active:bg-[#F6F7F4]"
+            >
+              <ChevronLeft className="w-4 h-4" />
+              <span>Batches</span>
+            </button>
+            <select
+              aria-label="Switch batch"
+              value={selectedBatchId}
+              onChange={(e) => handleSelectBatch(e.target.value)}
+              className="h-10 flex-1 min-w-0 px-3 text-xs font-semibold text-[#395144] bg-white border border-[#CBD4C7] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#4E6C50]/25"
+            >
+              {batches.map((b) => {
+                const bsCount = ironStorage.getBatchStudents(b.id).length;
+                return (
+                  <option key={b.id} value={b.id}>
+                    {b.status === 'SUBMITTED' ? 'Locked · ' : ''}{b.batchName} ({bsCount})
+                  </option>
+                );
+              })}
+            </select>
+          </div>
         )}
       </div>
 
@@ -401,6 +528,7 @@ export const HrEvaluationView: React.FC<HrEvaluationViewProps> = ({
       </div>
 
       {/* Evaluation Main Card */}
+      <div className={`${mobilePane === 'evaluate' ? 'block' : 'hidden'} md:block`}>
       {selectedBatch ? (
         <div className="border border-[#DDE3DA] bg-white rounded-xl md:rounded-lg p-3 sm:p-5 space-y-3 sm:space-y-5">
           {/* Header of Batch */}
@@ -932,6 +1060,7 @@ export const HrEvaluationView: React.FC<HrEvaluationViewProps> = ({
           Select a batch above to begin evaluation.
         </div>
       )}
+      </div>
 
       {/* SUBMIT BATCH CONFIRMATION DIALOG (Per Section 49) */}
       <Modal
