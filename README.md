@@ -262,7 +262,7 @@ See [`DESIGN.md`](./DESIGN.md) for derived tokens, [`PRODUCT.md`](./PRODUCT.md) 
 │   └── wrangler.example.toml      # Queue, DLQ, D1 & Cron template (copy to gitignored wrangler.toml)
 ├── src/
 │   ├── components/
-│   │   ├── analytics/             # ConversionFunnel, HeroMetricCard & analyticsTheme (Recharts charts + SVG funnel/heatmap)
+│   │   ├── analytics/             # ConversionFunnel & analyticsTheme (Recharts charts + SVG funnel/heatmap)
 │   │   ├── auth/                  # LoginModal
 │   │   ├── common/                # Modal, ConfirmDialog, StatusBadge, PWAInstallButton, OfflineIndicator
 │   │   ├── coordinator/           # CoordinatorView (batches & assignments)

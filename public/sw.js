@@ -4,7 +4,7 @@
  * - Handles Web Push notifications with generic, privacy-safe payloads
  */
 
-const CACHE_NAME = 'iron-shell-v2';
+const CACHE_NAME = 'iron-shell-v3';
 const APP_SHELL_ASSETS = [
   '/',
   '/manifest.webmanifest',

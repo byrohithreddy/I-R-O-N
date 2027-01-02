@@ -51,9 +51,7 @@ import { DriveStatus } from '../../types';
 import { ironStorage } from '../../services/storage';
 import { getIstCalendarDate } from '../../utils/date';
 import { ConversionFunnel, FunnelStage } from '../analytics/ConversionFunnel';
-import { HeroMetricCard, SparkPoint } from '../analytics/HeroMetricCard';
 import {
-  computeTrendDelta,
   DRIVE_STATUS_COLORS,
   GENDER_COLORS,
   getBranchColor,
@@ -829,61 +827,6 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
     dateTo,
   ]);
 
-  // Hero KPI Sparkline Series (prefer real monthly buckets; fall back to chronological drives when < 2 months)
-  const heroTrends = useMemo(() => {
-    const datedMonths = analytics.monthlyTrend.filter((m) => m.month !== 'Undated');
-    const useMonthly = datedMonths.length >= 2;
-
-    const drivesSeries: SparkPoint[] = useMonthly
-      ? datedMonths.map((m) => ({ label: m.label, value: m.drives }))
-      : analytics.chronologicalDrives.map((_, i) => ({
-          label: `Drive #${i + 1}`,
-          value: i + 1,
-        }));
-
-    const appliedSeries: SparkPoint[] = useMonthly
-      ? datedMonths.map((m) => ({ label: m.label, value: m.applied }))
-      : analytics.chronologicalDrives.map((d) => ({ label: d.shortName, value: d.applied }));
-
-    const attendedSeries: SparkPoint[] = useMonthly
-      ? datedMonths.map((m) => ({ label: m.label, value: m.attended }))
-      : analytics.chronologicalDrives.map((d) => ({ label: d.shortName, value: d.attended }));
-
-    const selectedSeries: SparkPoint[] = useMonthly
-      ? datedMonths.map((m) => ({ label: m.label, value: m.selected }))
-      : analytics.chronologicalDrives.map((d) => ({ label: d.shortName, value: d.selected }));
-
-    const yieldSeries: SparkPoint[] = useMonthly
-      ? datedMonths.map((m) => ({ label: m.label, value: m.yieldPct }))
-      : analytics.chronologicalDrives.map((d) => ({
-          label: d.shortName,
-          value: Number(d.conversionRate.toFixed(1)),
-        }));
-
-    const pkgSeries: SparkPoint[] = useMonthly
-      ? datedMonths
-          .filter((m) => m.avgPkg > 0)
-          .map((m) => ({ label: m.label, value: m.avgPkg }))
-      : analytics.chronologicalDrives
-          .filter((d) => d.packageVal !== null)
-          .map((d) => ({ label: d.shortName, value: Number((d.packageVal || 0).toFixed(2)) }));
-
-    return {
-      drives: { series: drivesSeries, delta: computeTrendDelta(drivesSeries.map((p) => p.value)) },
-      applied: { series: appliedSeries, delta: computeTrendDelta(appliedSeries.map((p) => p.value)) },
-      attended: { series: attendedSeries, delta: computeTrendDelta(attendedSeries.map((p) => p.value)) },
-      selected: { series: selectedSeries, delta: computeTrendDelta(selectedSeries.map((p) => p.value)) },
-      yield: {
-        series: yieldSeries,
-        delta: computeTrendDelta(yieldSeries.map((p) => p.value), '%'),
-      },
-      pkg: {
-        series: pkgSeries,
-        delta: computeTrendDelta(pkgSeries.map((p) => p.value), ' LPA'),
-      },
-    };
-  }, [analytics.monthlyTrend, analytics.chronologicalDrives]);
-
   // Global Funnel Stages: Total Applications -> Students Attended -> Final Selected
   const funnelStages: FunnelStage[] = useMemo(() => {
     const applied = funnelMode === 'entries' ? analytics.totalApplications : analytics.uniqueApplied;
@@ -1370,74 +1313,84 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
         </div>
       ) : (
         <>
-          {/* Hero Strip: 6 Interactive KPI Trend Cards (2×3 on mobile, 3×2 on tablet, 6-col on xl) */}
+          {/* Hero Strip: 6 Clean Filter-Responsive Number Cards (2×3 mobile, 3×2 tablet, 6-col xl) */}
           <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-2.5 sm:gap-3">
-            <HeroMetricCard
-              title="Total Drives"
-              value={analytics.totalDrives.toString()}
-              metaText={`${analytics.activeDrives} active · ${analytics.completedDrives} done`}
-              delta={heroTrends.drives.delta}
-              variant="area"
-              series={heroTrends.drives.series}
-              accentColor={IRON_PALETTE.forest}
-            />
+            <div className="iron-card p-3 sm:p-3.5 min-w-0">
+              <span className="text-[11px] sm:text-xs text-[#525E54] block truncate">
+                Total Drives
+              </span>
+              <span className="mt-1 block font-mono tabular-nums text-xl sm:text-2xl font-bold text-[#395144] leading-tight">
+                {analytics.totalDrives.toLocaleString()}
+              </span>
+              <span className="mt-1 block text-[10.5px] sm:text-[11px] text-[#525E54] font-mono tabular-nums truncate">
+                {analytics.activeDrives} active · {analytics.completedDrives} done
+              </span>
+            </div>
 
-            <HeroMetricCard
-              title="Total Applications"
-              value={analytics.totalApplications.toLocaleString()}
-              metaText={`${analytics.uniqueApplied.toLocaleString()} unique · ${analytics.eligibleEntries.toLocaleString()} elig.`}
-              delta={heroTrends.applied.delta}
-              variant="area"
-              series={heroTrends.applied.series}
-              accentColor={IRON_PALETTE.sage}
-            />
+            <div className="iron-card p-3 sm:p-3.5 min-w-0">
+              <span className="text-[11px] sm:text-xs text-[#525E54] block truncate">
+                Total Applications
+              </span>
+              <span className="mt-1 block font-mono tabular-nums text-xl sm:text-2xl font-bold text-[#395144] leading-tight">
+                {analytics.totalApplications.toLocaleString()}
+              </span>
+              <span className="mt-1 block text-[10.5px] sm:text-[11px] text-[#525E54] font-mono tabular-nums truncate">
+                {analytics.uniqueApplied.toLocaleString()} unique · {analytics.eligibleEntries.toLocaleString()} elig.
+              </span>
+            </div>
 
-            <HeroMetricCard
-              title="Students Attended"
-              value={analytics.totalAttended.toLocaleString()}
-              metaText={`${attendancePct}% turnout · ${analytics.uniqueAttended.toLocaleString()} unique`}
-              delta={heroTrends.attended.delta}
-              variant="bar"
-              series={heroTrends.attended.series}
-              accentColor={IRON_PALETTE.moss}
-            />
+            <div className="iron-card p-3 sm:p-3.5 min-w-0">
+              <span className="text-[11px] sm:text-xs text-[#525E54] block truncate">
+                Students Attended
+              </span>
+              <span className="mt-1 block font-mono tabular-nums text-xl sm:text-2xl font-bold text-[#4E6C50] leading-tight">
+                {analytics.totalAttended.toLocaleString()}
+              </span>
+              <span className="mt-1 block text-[10.5px] sm:text-[11px] text-[#525E54] font-mono tabular-nums truncate">
+                {attendancePct}% turnout · {analytics.uniqueAttended.toLocaleString()} unique
+              </span>
+            </div>
 
-            <HeroMetricCard
-              title="Final Selected"
-              value={analytics.totalSelected.toLocaleString()}
-              metaText={`${analytics.uniquePlaced.toLocaleString()} unique placed`}
-              delta={heroTrends.selected.delta}
-              variant="line"
-              series={heroTrends.selected.series}
-              accentColor={IRON_PALETTE.bronze}
-            />
+            <div className="iron-card p-3 sm:p-3.5 min-w-0">
+              <span className="text-[11px] sm:text-xs text-[#525E54] block truncate">
+                Final Selected
+              </span>
+              <span className="mt-1 block font-mono tabular-nums text-xl sm:text-2xl font-bold text-[#395144] leading-tight">
+                {analytics.totalSelected.toLocaleString()}
+              </span>
+              <span className="mt-1 block text-[10.5px] sm:text-[11px] text-[#765B30] font-mono tabular-nums truncate">
+                {analytics.uniquePlaced.toLocaleString()} unique placed
+              </span>
+            </div>
 
-            <HeroMetricCard
-              title="Selection Yield"
-              value={overallConversionNum.toFixed(1)}
-              unit="%"
-              metaText={`${attendedConversionPct}% of attended`}
-              delta={heroTrends.yield.delta}
-              variant="gauge"
-              gaugePct={overallConversionNum}
-              gaugeLabel={`${overallConversionNum.toFixed(1)}%`}
-            />
+            <div className="iron-card p-3 sm:p-3.5 min-w-0">
+              <span className="text-[11px] sm:text-xs text-[#525E54] block truncate">
+                Selection Yield
+              </span>
+              <span className="mt-1 block font-mono tabular-nums text-xl sm:text-2xl font-bold text-[#395144] leading-tight">
+                {overallConversionNum.toFixed(1)}%
+              </span>
+              <span className="mt-1 block text-[10.5px] sm:text-[11px] text-[#525E54] font-mono tabular-nums truncate">
+                {attendedConversionPct}% of attended
+              </span>
+            </div>
 
-            <HeroMetricCard
-              title={analytics.hasOfferPackages ? 'Avg Offer Package' : 'Avg Drive Package'}
-              value={analytics.avgPackage !== null ? analytics.avgPackage.toFixed(1) : '—'}
-              unit={analytics.avgPackage !== null ? 'LPA' : undefined}
-              metaText={
-                analytics.maxPackage !== null
-                  ? `Max: ${analytics.maxPackage.toFixed(1)} LPA`
-                  : 'No LPA listed'
-              }
-              delta={heroTrends.pkg.delta}
-              variant="line"
-              series={heroTrends.pkg.series}
-              accentColor={IRON_PALETTE.burnishedGold}
-              valueFormatter={(v) => `${v.toFixed(1)} LPA`}
-            />
+            <div className="iron-card p-3 sm:p-3.5 min-w-0">
+              <span className="text-[11px] sm:text-xs text-[#525E54] block truncate">
+                {analytics.hasOfferPackages ? 'Avg Offer Package' : 'Avg Drive Package'}
+              </span>
+              <span className="mt-1 flex items-baseline gap-1 font-mono tabular-nums text-xl sm:text-2xl font-bold text-[#765B30] leading-tight">
+                <span>{analytics.avgPackage !== null ? analytics.avgPackage.toFixed(1) : '—'}</span>
+                {analytics.avgPackage !== null && (
+                  <span className="text-[11px] font-semibold text-[#525E54]">LPA</span>
+                )}
+              </span>
+              <span className="mt-1 block text-[10.5px] sm:text-[11px] text-[#525E54] font-mono tabular-nums truncate">
+                {analytics.maxPackage !== null
+                  ? `Highest: ${analytics.maxPackage.toFixed(1)} LPA`
+                  : 'No LPA values listed'}
+              </span>
+            </div>
           </div>
 
           {/* Row 1: Tapered Global Funnel + Package vs Yield Bubble Scatter Matrix */}
