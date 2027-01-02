@@ -1,7 +1,7 @@
 import express, { Request, Response, NextFunction } from 'express';
 import { getDatabase, IronDatabase } from './db';
 import { verifyPassword, signJwt, verifyJwt, JwtPayload, generateSalt, hashPassword, SESSION_TTL_SECONDS } from './crypto';
-import { addCalendarMonths, calculateIstApplicationDeadline, getIstCalendarDate } from '../utils/date';
+import { calculateDriveRetentionExpiry, calculateIstApplicationDeadline, getIstCalendarDate } from '../utils/date';
 import { BRANCH_DEPARTMENT_MAP } from '../types';
 import { generateRecruiterCredentials } from '../utils/credentials';
 
@@ -743,7 +743,7 @@ apiRouter.get('/sync', async (req: Request, res: Response) => {
           location: d.location,
           applicationDeadline: d.application_deadline,
           status: d.status,
-          retentionExpiresAt: d.retention_expires_at,
+          retentionExpiresAt: calculateDriveRetentionExpiry(d.drive_date, d.retention_expires_at),
           createdAt: d.created_at,
           updatedAt: d.updated_at,
           credentials,
@@ -1240,7 +1240,7 @@ apiRouter.get('/drives', async (req: Request, res: Response) => {
         location: d.location,
         applicationDeadline: d.application_deadline,
         status: d.status,
-        retentionExpiresAt: d.retention_expires_at,
+        retentionExpiresAt: calculateDriveRetentionExpiry(d.drive_date, d.retention_expires_at),
         createdAt: d.created_at,
         updatedAt: d.updated_at,
         credentials,
@@ -1314,7 +1314,7 @@ apiRouter.get('/drives/:id', async (req: Request, res: Response) => {
       location: d.location,
       applicationDeadline: d.application_deadline,
       status: d.status,
-      retentionExpiresAt: d.retention_expires_at,
+      retentionExpiresAt: calculateDriveRetentionExpiry(d.drive_date, d.retention_expires_at),
       createdAt: d.created_at,
       updatedAt: d.updated_at,
       credentials,
@@ -1360,7 +1360,7 @@ apiRouter.post('/drives', authMiddleware, roleMiddleware(['TPO']), async (req: R
 
     const driveDate = d.driveDate || getIstCalendarDate();
     const applicationDeadline = calculateIstApplicationDeadline(driveDate);
-    const retentionExpiresAt = addCalendarMonths(driveDate, 6);
+    const retentionExpiresAt = calculateDriveRetentionExpiry(driveDate);
 
     const driveId = d.id || `drv_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
     const companySlug = (d.companyName || 'drive').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -1566,7 +1566,7 @@ apiRouter.put('/drives/:id', authMiddleware, roleMiddleware(['TPO']), async (req
     const eligibleGender = d.eligibleGender !== undefined ? normalizeEligibleGender(d.eligibleGender) : normalizeEligibleGender(existingDrive.eligible_gender);
     const driveDate = d.driveDate ?? existingDrive.drive_date ?? getIstCalendarDate();
     const applicationDeadline = d.applicationDeadline ?? calculateIstApplicationDeadline(driveDate);
-    const retentionExpiresAt = addCalendarMonths(driveDate, 6);
+    const retentionExpiresAt = calculateDriveRetentionExpiry(driveDate);
     const driveTime = d.driveTime ?? existingDrive.drive_time ?? '09:00';
     const location = d.location ?? existingDrive.location ?? 'Auditorium';
     const status = d.status ?? existingDrive.status ?? 'UPCOMING';

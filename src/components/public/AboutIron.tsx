@@ -81,7 +81,7 @@ export const AboutIron: React.FC = () => {
             <p className="text-[var(--color-text-secondary)] leading-relaxed">
               The <strong className="text-[var(--color-text-primary)]">Student Master Database</strong> is
               permanent college property. Drive-specific operational data follows a strict{' '}
-              <strong className="text-[var(--color-text-primary)]">6-month retention cycle</strong>—expired
+              <strong className="text-[var(--color-text-primary)]">1-year retention cycle</strong>—expired
               drives are exported as complete ZIP archives before purging, leaving Master DB records intact.
             </p>
           </div>

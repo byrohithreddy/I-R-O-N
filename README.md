@@ -26,7 +26,7 @@
 
 - **Zero-Cost Edge Architecture with Full Local Parity** — Runs natively on **Cloudflare Pages + Workers (Pages Functions) + D1 SQLite + Queues**, paired with an identical local **Node.js + Express + `node:sqlite`** runtime sharing pure business-logic helpers.
 - **Installable Standalone PWA + Privacy-Safe Web Push** — Students install IRON on Android or iOS and receive instant encrypted Web Push notifications via a private **`IRON_NOTIFY`** Worker using pure Web Crypto **RFC 8291 (`aes128gcm`)** and **ES256 VAPID** signing—with **zero student accounts** and **zero exposed PII** in notification payloads.
-- **Database-Enforced Campus Rules** — Academic/gender eligibility screening, strict `00:00 IST` cutoff windows, duplicate prevention, atomic SQL batch capacity checks, `HOLD` carry-forward logic, Final-Round placement generation, and 6-month ZIP-backed retention archival are enforced server-side and in SQLite constraints.
+- **Database-Enforced Campus Rules** — Academic/gender eligibility screening, strict `00:00 IST` cutoff windows, duplicate prevention, atomic SQL batch capacity checks, `HOLD` carry-forward logic, Final-Round placement generation, and 1-year ZIP-backed retention archival are enforced server-side and in SQLite constraints.
 - **Role-Tailored Workspace UX** — Every role gets the exact navigation footprint it needs across desktop and mobile: clean inline switchers for Public, Coordinator, and HR; a collapsible sidebar + mobile 4-tab bar + slide-up drawer for TPO; and dedicated stacked card views across every data-dense admin screen.
 - **Single-Piece Fresh Database & Zero-Secret GitOps** — One consolidated **17-table `schema.sql`** (zero migration folders), clean placeholder templates (`wrangler.example.toml`, `d1-seed.sql`, `.env.example`), and automated GitHub → Cloudflare Pages deployments with zero secrets stored in Git.
 
@@ -107,7 +107,7 @@ Every role receives an uncluttered workspace optimized for both desktop and stan
 - **Public Students (2 views)**: Slim floating top bar (`Drives | About`), standalone PWA install card (browser) or push registration flow (installed app), live eligibility preview, and bottom thumb-zone dock on mobile.
 - **Student Coordinators (2 views)**: Focused inline switcher (`Assigned drive | Batch management`) with atomic batch creation and capacity tracking.
 - **Company HR (1 primary view)**: Minimal top bar (`Evaluation console | About | Sign out`) with distraction-free scoring, `HOLD` enforcement, and batch freeze submission.
-- **TPO Admin (6 core views + Analytics + About)**: Detached collapsible desktop sidebar (`TpoSidebar.tsx`) grouped into *Workspace*, *Directory & Records*, and *System*—paired with a 4-tab mobile dock and slide-up sheet drawer. **Stacked mobile card views** power *Dashboard*, *Drives*, *Student Master*, *Placed Students*, and *6-Month Data Retention*.
+- **TPO Admin (6 core views + Analytics + About)**: Detached collapsible desktop sidebar (`TpoSidebar.tsx`) grouped into *Workspace*, *Directory & Records*, and *System*—paired with a 4-tab mobile dock and slide-up sheet drawer. **Stacked mobile card views** power *Dashboard*, *Drives*, *Student Master*, *Placed Students*, and *1-Year Data Retention*.
 
 ---
 
@@ -125,7 +125,7 @@ No migration folders exist—the entire database initializes cleanly from a sing
 ### Recruitment Pipeline
 | Table | Purpose & Key Constraints |
 | --- | --- |
-| `drives` | Drives with `minimum_cgpa`, `backlog_rule`, JSON `eligible_branches`, `eligible_gender` (`ALL`/`MALE`/`FEMALE`), IST `drive_date` & `application_deadline`, status lifecycle (`DRAFT`/`UPCOMING`/`ONGOING`/`COMPLETED`/`CANCELLED`), and 6-month `retention_expires_at`. |
+| `drives` | Drives with `minimum_cgpa`, `backlog_rule`, JSON `eligible_branches`, `eligible_gender` (`ALL`/`MALE`/`FEMALE`), IST `drive_date` & `application_deadline`, status lifecycle (`DRAFT`/`UPCOMING`/`ONGOING`/`COMPLETED`/`CANCELLED`), and 1-year `retention_expires_at`. |
 | `rounds` | Ordered multi-round pipelines (`UNIQUE(drive_id, round_number)`) with round type validation and `is_final_round` flag. |
 | `applications` | Student drive applications enforcing `UNIQUE(drive_id, student_id)`, server-verified `eligibility_status`, and audited TPO overrides. |
 | `round_candidates` | Per-round candidate pool (`UNIQUE(round_id, student_id)`) tracking `ACTIVE`, `HOLD`, `PENDING_EVALUATION`, `DISCONTINUED`, and `REJECTED` carry-forward states. |
@@ -188,7 +188,7 @@ No migration folders exist—the entire database initializes cleanly from a sing
 | **HOLD Carry-Forward** | Non-final-round `HOLD` is non-rejection and forwards candidates to the next round as `PENDING_EVALUATION`. |
 | **Final Round** | `HOLD` is disabled; `SELECT` atomically generates a permanent `placements` record. |
 | **Batch Freezing** | Submitted batches freeze to read-only for coordinators with IST submission timestamps; HR retains authorized re-submission updates. |
-| **6-Month Retention** | Temporary drive records expire 6 months post-drive (IST). Verified ZIP export precedes permanent purge; Student Master DB is never deleted. |
+| **1-Year Retention** | Temporary drive records expire 1 year post-drive (IST). Verified ZIP export precedes permanent purge; Student Master DB is never deleted. |
 
 *Lifecycle state diagrams and promotion flow: [`IRON_System_Architecture.md` → Core Domain Workflows](./IRON_System_Architecture.md#workflows) · [Data Retention & Archival](./IRON_System_Architecture.md#retention).*
 

@@ -581,7 +581,7 @@ export const TpoStudentMaster: React.FC<TpoStudentMasterProps> = ({ onRefresh })
         <div>
           <h1 className="text-xl font-bold tracking-tight text-[#395144]">Student Master Database</h1>
           <p className="text-xs text-[#525E54] mt-1">
-            Permanent college student records. Preserved independently of 6-month drive expiry.
+            Permanent college student records. Preserved independently of 1-year drive expiry.
           </p>
         </div>
         <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">

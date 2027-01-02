@@ -69,7 +69,7 @@ export const TpoDashboard: React.FC<TpoDashboardProps> = ({
   const uniquePlaced = new Set(placements.map((p) => p.studentId)).size;
   const placementRate = studentCount > 0 ? ((uniquePlaced / studentCount) * 100).toFixed(1) : '0.0';
 
-  // Drives approaching 6-month retention cutoff
+  // Drives approaching 1-year retention cutoff
   const todayIst = getIstCalendarDate();
   const expiringDrives = drives.filter((d) => {
     if (!d.retentionExpiresAt) return false;
@@ -194,7 +194,7 @@ export const TpoDashboard: React.FC<TpoDashboardProps> = ({
         </button>
       </div>
 
-      {/* 6-Month Data Expiry Warning Banner */}
+      {/* 1-Year Data Expiry Warning Banner */}
       {expiringDrives.length > 0 && (
         <div className="iron-panel-warm p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5 min-w-0">

@@ -80,10 +80,10 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
       {/* Top Header */}
       <div className="border-b border-[#DDE3DA] pb-4">
         <h1 className="text-xl font-bold tracking-tight text-[#395144]">
-          6-Month Data Retention &amp; Archival
+          1-Year Data Retention &amp; Archival
         </h1>
         <p className="text-xs text-[#525E54] mt-1">
-          Enforces IRON compliance rules: Temporary drive operational records expire 6 months after drive completion.
+          Enforces IRON compliance rules: Temporary drive operational records expire 1 year after the drive date.
           Download complete verified ZIP backups before initiating permanent drive deletion.
         </p>
       </div>

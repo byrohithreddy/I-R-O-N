@@ -7,7 +7,7 @@
 | Role | Authentication | Scope | Primary Responsibilities |
 | --- | --- | --- | --- |
 | **Student / Public** | None (roll-number lookup only) | Public drives (`status != 'DRAFT'`) | Browse drives, review criteria, verify academic record against Student Master DB, submit single application per drive. |
-| **TPO Admin** | Username/password JWT + `token_version` | Full institution | Manage drives & rounds, maintain permanent Student Master DB, override eligibility, view/share drive credentials, monitor analytics, export NAAC/NIRF workbooks, manage 6-month retention archives, rotate TPO password. |
+| **TPO Admin** | Username/password JWT + `token_version` | Full institution | Manage drives & rounds, maintain permanent Student Master DB, override eligibility, view/share drive credentials, monitor analytics, export NAAC/NIRF workbooks, manage 1-year retention archives, rotate TPO password. |
 | **Student Coordinator** | Drive-scoped credentials | Single assigned drive | Create round batches (limited or unlimited capacity), assign eligible/held candidates across rounds without double-assignment, monitor frozen batch outcomes. |
 | **Company HR** | Drive-scoped credentials | Single assigned drive | Evaluate candidates in assigned batches (`SELECT`, `HOLD`, or untouched → auto-rejected), submit & freeze batches, update submitted evaluations when authorized, automatically generate permanent placements on Final Round selection. |
 
@@ -34,9 +34,9 @@
    - Final Round disables `HOLD`; `SELECT` creates permanent placement records.
    - Submitted batches freeze for coordinators while remaining auditable and HR-editable via server recomputation.
 
-5. **Data Separation & 6-Month Retention**
+5. **Data Separation & 1-Year Retention**
    - **Student Master DB** is permanent institutional data.
-   - **Drive operational records** (applications, rounds, batches, evaluations, results) expire 6 months after drive date (IST calendar arithmetic). TPO downloads a verified multi-CSV ZIP archive before purging a drive; Master DB records remain untouched.
+   - **Drive operational records** (applications, rounds, batches, evaluations, results) expire 1 year after drive date (IST calendar arithmetic). TPO downloads a verified multi-CSV ZIP archive before purging a drive; Master DB records remain untouched.
 
 ## Governance Rules Summary
 

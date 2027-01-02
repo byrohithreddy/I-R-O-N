@@ -16,7 +16,7 @@ import {
 } from '../types';
 import JSZip from 'jszip';
 import { api } from './api';
-import { addCalendarMonths, calculateIstApplicationDeadline, formatIstTimestamp, getIstCalendarDate } from '../utils/date';
+import { calculateDriveRetentionExpiry, calculateIstApplicationDeadline, formatIstTimestamp, getIstCalendarDate } from '../utils/date';
 import { generateRecruiterCredentials } from '../utils/credentials';
 import { normalizeGender, normalizeEligibleGender, isGenderEligible } from '../utils/serverHelpers';
 
@@ -502,8 +502,8 @@ class IronStorage {
     const driveDate = driveData.driveDate || existingDrive?.driveDate || getIstCalendarDate();
     const applicationDeadline = calculateIstApplicationDeadline(driveDate);
 
-    // Retention expiry is a calendar date: clamp month-end dates instead of rolling over.
-    const retentionExpiresAt = addCalendarMonths(driveDate, 6);
+    // Retention expiry is a calendar date: 1 year (12 calendar months) from drive date, clamping month-end dates.
+    const retentionExpiresAt = calculateDriveRetentionExpiry(driveDate);
 
     if (id) {
       const idx = drives.findIndex((d) => d.id === id);
@@ -1767,7 +1767,7 @@ class IronStorage {
     return filtered;
   }
 
-  // --- 6-MONTH ARCHIVE & SAFE DRIVE DELETION ---
+  // --- 1-YEAR ARCHIVE & SAFE DRIVE DELETION ---
   public async generateDriveArchive(driveId: string): Promise<{ zipBlob: Blob; fileName: string }> {
     const drive = this.getDriveById(driveId);
     if (!drive) throw new Error('Drive not found.');
@@ -1799,7 +1799,7 @@ SUMMARY STATISTICS:
 - Total Batches Formed: ${batches.length}
 - Placed Candidates: ${placements.length}
 
-Retained as permanent backup in accordance with IRON 6-Month Data Retention Policy.
+Retained as permanent backup in accordance with IRON 1-Year Data Retention Policy.
 `;
     zip.file('README.txt', readmeContent);
 

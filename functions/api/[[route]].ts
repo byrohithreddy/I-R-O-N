@@ -1,7 +1,7 @@
 // Cloudflare Pages Function: /api/* Edge API Router
 // Powered by Cloudflare Workers Runtime & Cloudflare D1 (SQLite)
 
-import { addCalendarMonths, calculateIstApplicationDeadline, getIstCalendarDate } from '../../src/utils/date';
+import { calculateDriveRetentionExpiry, calculateIstApplicationDeadline, getIstCalendarDate } from '../../src/utils/date';
 import { generateRecruiterCredentials } from '../../src/utils/credentials';
 
 import {
@@ -573,7 +573,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
             location: d.location,
             applicationDeadline: d.application_deadline,
             status: d.status,
-            retentionExpiresAt: d.retention_expires_at,
+            retentionExpiresAt: calculateDriveRetentionExpiry(d.drive_date, d.retention_expires_at),
             createdAt: d.created_at,
             updatedAt: d.updated_at,
             credentials,
@@ -1015,7 +1015,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
           location: d.location,
           applicationDeadline: d.application_deadline,
           status: d.status,
-          retentionExpiresAt: d.retention_expires_at,
+          retentionExpiresAt: calculateDriveRetentionExpiry(d.drive_date, d.retention_expires_at),
           createdAt: d.created_at,
           updatedAt: d.updated_at,
           credentials,
@@ -1035,7 +1035,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const d = (await request.json()) as any;
       const driveDate = d.driveDate || getIstCalendarDate();
       const applicationDeadline = calculateIstApplicationDeadline(driveDate);
-      const retentionExpiresAt = addCalendarMonths(driveDate, 6);
+      const retentionExpiresAt = calculateDriveRetentionExpiry(driveDate);
 
       const driveId = d.id || `drv_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
       const companySlug = (d.companyName || 'drive').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -1217,7 +1217,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
         location: d.location,
         applicationDeadline: d.application_deadline,
         status: d.status,
-        retentionExpiresAt: d.retention_expires_at,
+        retentionExpiresAt: calculateDriveRetentionExpiry(d.drive_date, d.retention_expires_at),
         createdAt: d.created_at,
         updatedAt: d.updated_at,
       }, 200, {
@@ -1246,7 +1246,7 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       const eligibleGender = d.eligibleGender !== undefined ? normalizeEligibleGender(d.eligibleGender) : normalizeEligibleGender(existingDrive.eligible_gender);
       const driveDate = d.driveDate ?? existingDrive.drive_date ?? getIstCalendarDate();
       const applicationDeadline = d.applicationDeadline ?? calculateIstApplicationDeadline(driveDate);
-      const retentionExpiresAt = addCalendarMonths(driveDate, 6);
+      const retentionExpiresAt = calculateDriveRetentionExpiry(driveDate);
       const driveTime = d.driveTime ?? existingDrive.drive_time ?? '09:00';
       const location = d.location ?? existingDrive.location ?? 'Auditorium';
       const status = d.status ?? existingDrive.status ?? 'UPCOMING';

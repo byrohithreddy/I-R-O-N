@@ -59,7 +59,7 @@ export interface Drive {
   location: string;
   applicationDeadline: string; // ISO string calculated as driveDate 00:00:00
   status: DriveStatus;
-  retentionExpiresAt: string; // 6 months from completion or driveDate
+  retentionExpiresAt: string; // 1 year (12 calendar months) from driveDate
   createdAt: string;
   updatedAt: string;
   credentials: DriveCredentials;

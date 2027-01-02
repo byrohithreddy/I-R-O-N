@@ -52,6 +52,17 @@ export function addCalendarMonths(dateString: string, months: number): string {
   return `${targetYear.toString().padStart(4, '0')}-${(targetMonth + 1).toString().padStart(2, '0')}-${targetDay.toString().padStart(2, '0')}`;
 }
 
+export const DRIVE_RETENTION_MONTHS = 12;
+
+/** Compute a drive's archive expiry date (1 year / 12 calendar months after driveDate in IST). */
+export function calculateDriveRetentionExpiry(driveDate: string, fallback?: string): string {
+  try {
+    return addCalendarMonths(driveDate, DRIVE_RETENTION_MONTHS);
+  } catch {
+    return fallback || driveDate;
+  }
+}
+
 /** Return the number of calendar days from one YYYY-MM-DD date to another. */
 export function getCalendarDayDifference(fromDate: string, toDate: string): number {
   const parse = (value: string) => {
