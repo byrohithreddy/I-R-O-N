@@ -185,6 +185,23 @@ export const api = {
       });
     },
 
+    async bulkDelete(ids: string[]): Promise<{ success: boolean; deleted: number }> {
+      return request<{ success: boolean; deleted: number }>('/students/bulk-delete', {
+        method: 'POST',
+        body: JSON.stringify({ ids }),
+      });
+    },
+
+    async bulkUpdate(
+      ids: string[],
+      updates: { branch?: string; academicYear?: string; backlogCount?: number; cgpa?: number }
+    ): Promise<{ success: boolean; updated: number }> {
+      return request<{ success: boolean; updated: number }>('/students/bulk-update', {
+        method: 'POST',
+        body: JSON.stringify({ ids, updates }),
+      });
+    },
+
     async bulkImport(students: Partial<Student>[]): Promise<{ total: number; inserted: number; duplicates?: number; updated?: number; errors: number }> {
       return request('/students/bulk-import', {
         method: 'POST',

@@ -22,6 +22,8 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
+  Copy,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
 
@@ -193,6 +195,23 @@ export const TpoStudentMaster: React.FC<TpoStudentMasterProps> = ({ onRefresh })
   const [editingStudent, setEditingStudent] = useState<Student | null>(null);
   const [deleteCandidate, setDeleteCandidate] = useState<Student | null>(null);
 
+  // Multi-select & Bulk Actions
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [lastClickedId, setLastClickedId] = useState<string | null>(null);
+  const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false);
+  const [isBulkEditOpen, setIsBulkEditOpen] = useState(false);
+  const [isBulkWorking, setIsBulkWorking] = useState(false);
+  const [bulkApplyBranch, setBulkApplyBranch] = useState(false);
+  const [bulkBranch, setBulkBranch] = useState('CSE');
+  const [bulkApplyYear, setBulkApplyYear] = useState(false);
+  const [bulkYear, setBulkYear] = useState('2023-2027');
+  const [bulkApplyBacklogs, setBulkApplyBacklogs] = useState(false);
+  const [bulkBacklogs, setBulkBacklogs] = useState(0);
+  const [bulkApplyCgpa, setBulkApplyCgpa] = useState(false);
+  const [bulkCgpa, setBulkCgpa] = useState('');
+  const [bulkEditError, setBulkEditError] = useState<string | null>(null);
+  const headerCheckboxRef = useRef<HTMLInputElement | null>(null);
+
   // Form State
   const [formData, setFormData] = useState<Partial<Student>>({
     rollNumber: '',
@@ -268,6 +287,90 @@ export const TpoStudentMaster: React.FC<TpoStudentMasterProps> = ({ onRefresh })
   const paginatedStudents = useMemo(() => {
     return filteredStudents.slice(startIndex, endIndex);
   }, [filteredStudents, startIndex, endIndex]);
+
+  // Prune any selected IDs that are no longer in the student list
+  useEffect(() => {
+    const validIds = new Set(students.map((s) => s.id));
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (validIds.has(id)) {
+          next.add(id);
+        } else {
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [students]);
+
+  const selectedStudents = useMemo(
+    () => students.filter((s) => selectedIds.has(s.id)),
+    [students, selectedIds]
+  );
+
+  const selectedOnPageCount = useMemo(
+    () => paginatedStudents.reduce((acc, s) => acc + (selectedIds.has(s.id) ? 1 : 0), 0),
+    [paginatedStudents, selectedIds]
+  );
+  const allPageSelected = paginatedStudents.length > 0 && selectedOnPageCount === paginatedStudents.length;
+  const somePageSelected = selectedOnPageCount > 0 && !allPageSelected;
+
+  useEffect(() => {
+    if (headerCheckboxRef.current) {
+      headerCheckboxRef.current.indeterminate = somePageSelected;
+    }
+  }, [somePageSelected]);
+
+  const toggleSelectStudent = (id: string, shiftKey = false) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (shiftKey && lastClickedId) {
+        const startIdx = paginatedStudents.findIndex((s) => s.id === lastClickedId);
+        const endIdx = paginatedStudents.findIndex((s) => s.id === id);
+        if (startIdx !== -1 && endIdx !== -1) {
+          const [low, high] = startIdx < endIdx ? [startIdx, endIdx] : [endIdx, startIdx];
+          const shouldSelect = !prev.has(id);
+          for (let i = low; i <= high; i++) {
+            if (shouldSelect) next.add(paginatedStudents[i].id);
+            else next.delete(paginatedStudents[i].id);
+          }
+          return next;
+        }
+      }
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+    setLastClickedId(id);
+  };
+
+  const toggleSelectPage = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allPageSelected) {
+        for (const s of paginatedStudents) next.delete(s.id);
+      } else {
+        for (const s of paginatedStudents) next.add(s.id);
+      }
+      return next;
+    });
+  };
+
+  const handleSelectAllMatching = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      for (const s of filteredStudents) next.add(s.id);
+      return next;
+    });
+  };
+
+  const clearSelection = () => {
+    setSelectedIds(new Set());
+    setLastClickedId(null);
+  };
 
   const handlePageChange = (newPage: number) => {
     setCurrentPage(Math.min(Math.max(1, newPage), totalPages));
@@ -359,10 +462,9 @@ export const TpoStudentMaster: React.FC<TpoStudentMasterProps> = ({ onRefresh })
     }
   };
 
-  // Export CSV matching the real spreadsheet format
-  const handleExportCSV = () => {
+  const downloadStudentsCsv = (list: Student[], filename: string) => {
     const headers = ['S.NO,ROLLNO,STUDENT NAME,BRANCH,EMAILID,PHONENO,GENDER,BACKLOGS,B.TECH CGPA'];
-    const rows = students.map((s, idx) =>
+    const rows = list.map((s, idx) =>
       [
         idx + 1,
         escapeCsvField(s.rollNumber),
@@ -380,11 +482,127 @@ export const TpoStudentMaster: React.FC<TpoStudentMasterProps> = ({ onRefresh })
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `IRON_Student_Master_DB_${getIstCalendarDate()}.csv`);
+    link.setAttribute('download', filename);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+  };
+
+  // Export CSV matching the real spreadsheet format
+  const handleExportCSV = () => {
+    downloadStudentsCsv(students, `IRON_Student_Master_DB_${getIstCalendarDate()}.csv`);
+  };
+
+  const handleExportSelectedCSV = () => {
+    if (selectedStudents.length === 0) return;
+    downloadStudentsCsv(selectedStudents, `IRON_Students_Selected_${getIstCalendarDate()}.csv`);
+    setNotice({
+      type: 'success',
+      message: `Exported ${selectedStudents.length} selected student record${selectedStudents.length === 1 ? '' : 's'} to CSV.`,
+    });
+  };
+
+  const handleCopyRollNumbers = async () => {
+    if (selectedStudents.length === 0) return;
+    const text = selectedStudents.map((s) => s.rollNumber).join(', ');
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice({
+        type: 'success',
+        message: `Copied ${selectedStudents.length} roll number${selectedStudents.length === 1 ? '' : 's'} to clipboard.`,
+      });
+    } catch {
+      setNotice({ type: 'error', message: 'Could not access clipboard. Please export CSV instead.' });
+    }
+  };
+
+  const handleOpenBulkEdit = () => {
+    setBulkApplyBranch(false);
+    setBulkBranch('CSE');
+    setBulkApplyYear(false);
+    setBulkYear('2023-2027');
+    setBulkApplyBacklogs(false);
+    setBulkBacklogs(0);
+    setBulkApplyCgpa(false);
+    setBulkCgpa('');
+    setBulkEditError(null);
+    setIsBulkEditOpen(true);
+  };
+
+  const handleBulkEditSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selectedIds.size === 0) return;
+    setBulkEditError(null);
+
+    const updates: { branch?: string; academicYear?: string; backlogCount?: number; cgpa?: number } = {};
+    if (bulkApplyBranch) updates.branch = bulkBranch.trim().toUpperCase();
+    if (bulkApplyYear) {
+      if (!bulkYear.trim()) {
+        setBulkEditError('Enter a batch/academic year to apply.');
+        return;
+      }
+      updates.academicYear = bulkYear.trim();
+    }
+    if (bulkApplyBacklogs) {
+      const bl = Number(bulkBacklogs);
+      if (!Number.isInteger(bl) || bl < 0 || bl > 50) {
+        setBulkEditError('Backlogs must be a whole number between 0 and 50.');
+        return;
+      }
+      updates.backlogCount = bl;
+    }
+    if (bulkApplyCgpa) {
+      const cgpa = Number(bulkCgpa);
+      if (bulkCgpa.trim() === '' || !Number.isFinite(cgpa) || cgpa < 0 || cgpa > 10) {
+        setBulkEditError('CGPA must be a number between 0 and 10.');
+        return;
+      }
+      updates.cgpa = cgpa;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      setBulkEditError('Select at least one field to update.');
+      return;
+    }
+
+    setIsBulkWorking(true);
+    try {
+      const count = await ironStorage.bulkUpdateStudentsAsync(Array.from(selectedIds), updates);
+      setIsBulkEditOpen(false);
+      setNotice({
+        type: 'success',
+        message: `Updated ${count} selected student record${count === 1 ? '' : 's'}.`,
+      });
+      onRefresh();
+    } catch (err: any) {
+      setBulkEditError(err?.message || 'Bulk update failed.');
+    } finally {
+      setIsBulkWorking(false);
+    }
+  };
+
+  const handleBulkDeleteConfirm = async () => {
+    if (selectedIds.size === 0 || isBulkWorking) return;
+    const ids = Array.from(selectedIds);
+    setIsBulkWorking(true);
+    setIsBulkDeleteOpen(false);
+    try {
+      const count = await ironStorage.bulkDeleteStudentsAsync(ids);
+      clearSelection();
+      setNotice({
+        type: 'success',
+        message: `Deleted ${count} student record${count === 1 ? '' : 's'} from the Student Master Database.`,
+      });
+      onRefresh();
+    } catch (err: any) {
+      setNotice({
+        type: 'error',
+        message: err?.message || 'Error deleting selected student records.',
+      });
+    } finally {
+      setIsBulkWorking(false);
+    }
   };
 
   const validateParsedRows = (parsedRows: string[][]) => {
@@ -685,76 +903,194 @@ export const TpoStudentMaster: React.FC<TpoStudentMasterProps> = ({ onRefresh })
         </div>
       </div>
 
+      {/* Contextual Bulk Action Bar */}
+      {selectedIds.size > 0 && (
+        <div
+          role="region"
+          aria-label="Bulk actions for selected students"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-lg border border-[#B8C7B4] bg-[#EEF3EC] text-xs"
+        >
+          <div className="flex flex-wrap items-center gap-2 text-[#1F2B24]">
+            <span className="font-mono font-bold text-[#395144]">
+              {selectedIds.size} selected
+            </span>
+            {allPageSelected && filteredStudents.length > selectedIds.size && (
+              <button
+                type="button"
+                onClick={handleSelectAllMatching}
+                className="text-[11px] font-medium text-[#395144] underline hover:text-[#4E6C50]"
+              >
+                Select all {filteredStudents.length} matching
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={clearSelection}
+              className="text-[11px] text-[#525E54] hover:text-[#1F2B24] underline"
+            >
+              Clear
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              disabled={isBulkWorking}
+              onClick={handleCopyRollNumbers}
+              className="inline-flex min-h-9 sm:min-h-0 items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] hover:bg-[#F6F7F4] rounded-md transition-colors disabled:opacity-50"
+            >
+              <Copy className="w-3.5 h-3.5 shrink-0" />
+              <span>Copy Rolls</span>
+            </button>
+            <button
+              type="button"
+              disabled={isBulkWorking}
+              onClick={handleExportSelectedCSV}
+              className="inline-flex min-h-9 sm:min-h-0 items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] hover:bg-[#F6F7F4] rounded-md transition-colors disabled:opacity-50"
+            >
+              <Download className="w-3.5 h-3.5 shrink-0" />
+              <span>Export CSV</span>
+            </button>
+            <button
+              type="button"
+              disabled={isBulkWorking}
+              onClick={handleOpenBulkEdit}
+              className="inline-flex min-h-9 sm:min-h-0 items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#395144] bg-white border border-[#B8C7B4] hover:bg-[#F6F7F4] rounded-md transition-colors disabled:opacity-50"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+              <span>Bulk Edit</span>
+            </button>
+            <button
+              type="button"
+              disabled={isBulkWorking}
+              onClick={() => setIsBulkDeleteOpen(true)}
+              className="inline-flex min-h-9 sm:min-h-0 items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-white bg-rose-700 hover:bg-rose-800 rounded-md transition-colors disabled:opacity-50"
+            >
+              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+              <span>{isBulkWorking ? 'Working...' : 'Delete'}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Mobile Card List (md:hidden) */}
       <div className="space-y-2.5 md:hidden">
+        {paginatedStudents.length > 0 && (
+          <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-[#DDE3DA] bg-[#F6F7F4] text-xs text-[#3E4A40] select-none cursor-pointer">
+            <span className="flex items-center gap-2 font-medium">
+              <input
+                type="checkbox"
+                checked={allPageSelected}
+                onChange={toggleSelectPage}
+                className="w-4 h-4 rounded border-[#A6B3A0] accent-[#395144]"
+              />
+              <span>Select all on page ({paginatedStudents.length})</span>
+            </span>
+            {selectedIds.size > 0 && (
+              <span className="font-mono text-[11px] font-semibold text-[#395144]">
+                {selectedIds.size} selected
+              </span>
+            )}
+          </label>
+        )}
+
         {paginatedStudents.length === 0 ? (
           <div className="rounded-lg border border-dashed border-[#CBD4C7] bg-white p-10 text-center text-xs text-[#6B776D]">
             No students matched your search criteria.
           </div>
         ) : (
-          paginatedStudents.map((s) => (
-            <div key={s.id} className="rounded-xl border border-[#DDE3DA] bg-white p-4 space-y-2.5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="font-mono text-xs font-bold text-[#395144]">{s.rollNumber}</div>
-                  <div className="text-sm font-semibold text-[#1F2B24] truncate">{s.fullName}</div>
+          paginatedStudents.map((s) => {
+            const isSelected = selectedIds.has(s.id);
+            return (
+              <div
+                key={s.id}
+                className={`rounded-xl border p-4 space-y-2.5 transition-colors ${
+                  isSelected
+                    ? 'border-[#395144] bg-[#F4F7F2]'
+                    : 'border-[#DDE3DA] bg-white'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => toggleSelectStudent(s.id)}
+                      aria-label={`Select ${s.fullName} (${s.rollNumber})`}
+                      className="mt-1 w-4 h-4 shrink-0 rounded border-[#A6B3A0] accent-[#395144]"
+                    />
+                    <div className="min-w-0">
+                      <div className="font-mono text-xs font-bold text-[#395144]">{s.rollNumber}</div>
+                      <div className="text-sm font-semibold text-[#1F2B24] truncate">{s.fullName}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEdit(s)}
+                      className="p-2 text-[#525E54] hover:text-[#395144] rounded-lg border border-[#DDE3DA] bg-[#F6F7F4]"
+                      aria-label={`Edit ${s.fullName}`}
+                    >
+                      <Edit2 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteCandidate(s)}
+                      className="p-2 text-[#6B776D] hover:text-rose-700 rounded-lg border border-[#DDE3DA] bg-[#F6F7F4]"
+                      aria-label={`Delete ${s.fullName}`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEdit(s)}
-                    className="p-2 text-[#525E54] hover:text-[#395144] rounded-lg border border-[#DDE3DA] bg-[#F6F7F4]"
-                    aria-label={`Edit ${s.fullName}`}
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDeleteCandidate(s)}
-                    className="p-2 text-[#6B776D] hover:text-rose-700 rounded-lg border border-[#DDE3DA] bg-[#F6F7F4]"
-                    aria-label={`Delete ${s.fullName}`}
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
 
-              <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#EEF1EC] text-[11px]">
-                <div>
-                  <span className="text-[#6B776D] block">Branch</span>
-                  <span className="font-semibold text-[#1F2B24]">{s.branch}</span>
+                <div className="grid grid-cols-3 gap-2 pt-2 border-t border-[#EEF1EC] text-[11px]">
+                  <div>
+                    <span className="text-[#6B776D] block">Branch</span>
+                    <span className="font-semibold text-[#1F2B24]">{s.branch}</span>
+                  </div>
+                  <div>
+                    <span className="text-[#6B776D] block">Gender</span>
+                    <span className="font-semibold text-[#1F2B24]">{normalizeGender(s.gender)}</span>
+                  </div>
+                  <div>
+                    <span className="text-[#6B776D] block">CGPA / BL</span>
+                    <span className="font-mono font-semibold text-[#395144]">
+                      {s.cgpa.toFixed(2)}
+                    </span>{' '}
+                    <span className={`font-mono ${s.backlogCount > 0 ? 'text-rose-700 font-semibold' : 'text-[#525E54]'}`}>
+                      ({s.backlogCount})
+                    </span>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-[#6B776D] block">Gender</span>
-                  <span className="font-semibold text-[#1F2B24]">{normalizeGender(s.gender)}</span>
-                </div>
-                <div>
-                  <span className="text-[#6B776D] block">CGPA / BL</span>
-                  <span className="font-mono font-semibold text-[#395144]">
-                    {s.cgpa.toFixed(2)}
-                  </span>{' '}
-                  <span className={`font-mono ${s.backlogCount > 0 ? 'text-rose-700 font-semibold' : 'text-[#525E54]'}`}>
-                    ({s.backlogCount})
-                  </span>
-                </div>
-              </div>
 
-              {(s.email || s.phone) && (
-                <div className="text-[11px] text-[#525E54] space-y-0.5 pt-1 border-t border-[#EEF1EC]">
-                  {s.email && <div className="truncate">{s.email}</div>}
-                  {s.phone && <div className="font-mono">{s.phone}</div>}
-                </div>
-              )}
-            </div>
-          ))
+                {(s.email || s.phone) && (
+                  <div className="text-[11px] text-[#525E54] space-y-0.5 pt-1 border-t border-[#EEF1EC]">
+                    {s.email && <div className="truncate">{s.email}</div>}
+                    {s.phone && <div className="font-mono">{s.phone}</div>}
+                  </div>
+                )}
+              </div>
+            );
+          })
         )}
       </div>
 
       {/* Desktop Student Master Table */}
       <div className="hidden md:block border border-[#DDE3DA] bg-white rounded-lg overflow-x-auto shadow-xs">
-        <table className="w-full text-left text-xs min-w-[880px]">
+        <table className="w-full text-left text-xs min-w-[920px]">
           <thead className="bg-[#F6F7F4] border-b border-[#DDE3DA] text-[#525E54] font-semibold uppercase tracking-wider text-[11px]">
             <tr>
+              <th className="w-10 py-2.5 pl-3 pr-1">
+                <input
+                  ref={headerCheckboxRef}
+                  type="checkbox"
+                  checked={allPageSelected}
+                  onChange={toggleSelectPage}
+                  aria-label="Select all students on this page"
+                  className="w-4 h-4 rounded border-[#A6B3A0] accent-[#395144] align-middle cursor-pointer"
+                />
+              </th>
               <th className="py-2.5 px-3">Roll No</th>
               <th className="py-2.5 px-3">Student Name</th>
               <th className="py-2.5 px-3">Branch</th>
@@ -768,49 +1104,64 @@ export const TpoStudentMaster: React.FC<TpoStudentMasterProps> = ({ onRefresh })
           <tbody className="divide-y divide-[#DDE3DA]">
             {paginatedStudents.length === 0 ? (
               <tr>
-                <td colSpan={8} className="py-12 text-center text-[#6B776D]">
+                <td colSpan={9} className="py-12 text-center text-[#6B776D]">
                   No students matched your search criteria.
                 </td>
               </tr>
             ) : (
-              paginatedStudents.map((s) => (
-                <tr key={s.id} className="hover:bg-[#F6F7F4]">
-                  <td className="py-2 px-3 font-mono font-medium text-[#395144]">{s.rollNumber}</td>
-                  <td className="py-2 px-3 font-medium text-[#1F2B24]">{s.fullName}</td>
-                  <td className="py-2 px-3 text-[#3E4A40] font-medium">{s.branch}</td>
-                  <td className="py-2 px-3 text-[#525E54]">
-                    <div className="truncate max-w-[220px]">{s.email}</div>
-                    {s.phone && <div className="font-mono text-[11px] text-[#6B776D]">{s.phone}</div>}
-                  </td>
-                  <td className="py-2 px-3 text-[#3E4A40] font-medium">{normalizeGender(s.gender)}</td>
-                  <td className="py-2 px-3 font-mono tabular-nums">
-                    {s.backlogCount > 0 ? (
-                      <span className="text-rose-700 font-semibold">{s.backlogCount}</span>
-                    ) : (
-                      <span className="text-[#525E54]">0</span>
-                    )}
-                  </td>
-                  <td className="py-2 px-3 font-mono tabular-nums font-semibold text-[#395144]">{s.cgpa.toFixed(2)}</td>
-                  <td className="py-2 px-3 text-right space-x-1 whitespace-nowrap">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenEdit(s)}
-                      className="p-1.5 text-[#525E54] hover:text-[#395144] rounded hover:bg-[#EEF1EC]"
-                      title="Edit Student"
-                    >
-                      <Edit2 className="w-3.5 h-3.5 inline" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDeleteCandidate(s)}
-                      className="p-1.5 text-[#6B776D] hover:text-rose-600 rounded hover:bg-[#EEF1EC]"
-                      title="Delete Student"
-                    >
-                      <Trash2 className="w-3.5 h-3.5 inline" />
-                    </button>
-                  </td>
-                </tr>
-              ))
+              paginatedStudents.map((s) => {
+                const isSelected = selectedIds.has(s.id);
+                return (
+                  <tr
+                    key={s.id}
+                    className={isSelected ? 'bg-[#EEF3EC] hover:bg-[#E5ECE2]' : 'hover:bg-[#F6F7F4]'}
+                  >
+                    <td className="w-10 py-2 pl-3 pr-1">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={(e) => toggleSelectStudent(s.id, (e.nativeEvent as MouseEvent).shiftKey)}
+                        aria-label={`Select ${s.fullName} (${s.rollNumber})`}
+                        className="w-4 h-4 rounded border-[#A6B3A0] accent-[#395144] align-middle cursor-pointer"
+                      />
+                    </td>
+                    <td className="py-2 px-3 font-mono font-medium text-[#395144]">{s.rollNumber}</td>
+                    <td className="py-2 px-3 font-medium text-[#1F2B24]">{s.fullName}</td>
+                    <td className="py-2 px-3 text-[#3E4A40] font-medium">{s.branch}</td>
+                    <td className="py-2 px-3 text-[#525E54]">
+                      <div className="truncate max-w-[220px]">{s.email}</div>
+                      {s.phone && <div className="font-mono text-[11px] text-[#6B776D]">{s.phone}</div>}
+                    </td>
+                    <td className="py-2 px-3 text-[#3E4A40] font-medium">{normalizeGender(s.gender)}</td>
+                    <td className="py-2 px-3 font-mono tabular-nums">
+                      {s.backlogCount > 0 ? (
+                        <span className="text-rose-700 font-semibold">{s.backlogCount}</span>
+                      ) : (
+                        <span className="text-[#525E54]">0</span>
+                      )}
+                    </td>
+                    <td className="py-2 px-3 font-mono tabular-nums font-semibold text-[#395144]">{s.cgpa.toFixed(2)}</td>
+                    <td className="py-2 px-3 text-right space-x-1 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEdit(s)}
+                        className="p-1.5 text-[#525E54] hover:text-[#395144] rounded hover:bg-[#EEF1EC]"
+                        title="Edit Student"
+                      >
+                        <Edit2 className="w-3.5 h-3.5 inline" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteCandidate(s)}
+                        className="p-1.5 text-[#6B776D] hover:text-rose-600 rounded hover:bg-[#EEF1EC]"
+                        title="Delete Student"
+                      >
+                        <Trash2 className="w-3.5 h-3.5 inline" />
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })
             )}
           </tbody>
         </table>
@@ -1261,6 +1612,154 @@ export const TpoStudentMaster: React.FC<TpoStudentMasterProps> = ({ onRefresh })
         confirmLabel="Delete Student"
         isDestructive={true}
       />
+
+      {/* BULK DELETE CONFIRM DIALOG */}
+      <ConfirmDialog
+        isOpen={isBulkDeleteOpen}
+        onClose={() => setIsBulkDeleteOpen(false)}
+        onConfirm={handleBulkDeleteConfirm}
+        title={`Delete ${selectedIds.size} Selected Student${selectedIds.size === 1 ? '' : 's'}`}
+        message={`This will permanently remove ${selectedIds.size} selected student record${selectedIds.size === 1 ? '' : 's'}${
+          selectedStudents.length > 0
+            ? ` (${selectedStudents
+                .slice(0, 5)
+                .map((s) => s.rollNumber)
+                .join(', ')}${selectedStudents.length > 5 ? `, and ${selectedStudents.length - 5} more` : ''})`
+            : ''
+        } from the Student Master Database along with their linked drive applications, round outcomes, and placement entries.\n\nThis action cannot be undone.`}
+        confirmLabel={`Delete ${selectedIds.size} Student${selectedIds.size === 1 ? '' : 's'}`}
+        isDestructive={true}
+      />
+
+      {/* BULK EDIT MODAL */}
+      <Modal
+        isOpen={isBulkEditOpen}
+        onClose={() => setIsBulkEditOpen(false)}
+        title={`Bulk Edit ${selectedIds.size} Student${selectedIds.size === 1 ? '' : 's'}`}
+        subtitle="Check only the fields you want to update across all selected records."
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleBulkEditSubmit} className="space-y-3.5 text-xs">
+          {bulkEditError && (
+            <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-lg">
+              {bulkEditError}
+            </div>
+          )}
+
+          {/* Branch */}
+          <div className={`p-3 rounded-lg border transition-colors ${bulkApplyBranch ? 'border-[#395144] bg-[#F4F7F2]' : 'border-[#DDE3DA] bg-white'}`}>
+            <label className="flex items-center gap-2 font-medium text-[#1F2B24] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={bulkApplyBranch}
+                onChange={(e) => setBulkApplyBranch(e.target.checked)}
+                className="w-4 h-4 rounded accent-[#395144]"
+              />
+              <span>Update Branch</span>
+            </label>
+            {bulkApplyBranch && (
+              <select
+                value={bulkBranch}
+                onChange={(e) => setBulkBranch(e.target.value)}
+                className="mt-2 w-full min-h-9 px-2.5 py-1.5 text-xs border border-[#CBD4C7] rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
+              >
+                {STANDARD_BRANCHES.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          {/* Batch / Academic Year */}
+          <div className={`p-3 rounded-lg border transition-colors ${bulkApplyYear ? 'border-[#395144] bg-[#F4F7F2]' : 'border-[#DDE3DA] bg-white'}`}>
+            <label className="flex items-center gap-2 font-medium text-[#1F2B24] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={bulkApplyYear}
+                onChange={(e) => setBulkApplyYear(e.target.checked)}
+                className="w-4 h-4 rounded accent-[#395144]"
+              />
+              <span>Update Batch Year</span>
+            </label>
+            {bulkApplyYear && (
+              <input
+                type="text"
+                placeholder="e.g. 2024-2028"
+                value={bulkYear}
+                onChange={(e) => setBulkYear(e.target.value)}
+                className="mt-2 w-full min-h-9 px-2.5 py-1.5 text-xs font-mono border border-[#CBD4C7] rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
+              />
+            )}
+          </div>
+
+          {/* Backlogs */}
+          <div className={`p-3 rounded-lg border transition-colors ${bulkApplyBacklogs ? 'border-[#395144] bg-[#F4F7F2]' : 'border-[#DDE3DA] bg-white'}`}>
+            <label className="flex items-center gap-2 font-medium text-[#1F2B24] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={bulkApplyBacklogs}
+                onChange={(e) => setBulkApplyBacklogs(e.target.checked)}
+                className="w-4 h-4 rounded accent-[#395144]"
+              />
+              <span>Set Active Backlogs</span>
+            </label>
+            {bulkApplyBacklogs && (
+              <input
+                type="number"
+                min={0}
+                max={50}
+                value={bulkBacklogs}
+                onChange={(e) => setBulkBacklogs(parseInt(e.target.value, 10) || 0)}
+                className="mt-2 w-full min-h-9 px-2.5 py-1.5 text-xs font-mono border border-[#CBD4C7] rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
+              />
+            )}
+          </div>
+
+          {/* CGPA */}
+          <div className={`p-3 rounded-lg border transition-colors ${bulkApplyCgpa ? 'border-[#395144] bg-[#F4F7F2]' : 'border-[#DDE3DA] bg-white'}`}>
+            <label className="flex items-center gap-2 font-medium text-[#1F2B24] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={bulkApplyCgpa}
+                onChange={(e) => setBulkApplyCgpa(e.target.checked)}
+                className="w-4 h-4 rounded accent-[#395144]"
+              />
+              <span>Set CGPA</span>
+            </label>
+            {bulkApplyCgpa && (
+              <input
+                type="number"
+                step="0.01"
+                min={0}
+                max={10}
+                placeholder="e.g. 7.50"
+                value={bulkCgpa}
+                onChange={(e) => setBulkCgpa(e.target.value)}
+                className="mt-2 w-full min-h-9 px-2.5 py-1.5 text-xs font-mono border border-[#CBD4C7] rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-[#4E6C50]"
+              />
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#DDE3DA]">
+            <button
+              type="button"
+              onClick={() => setIsBulkEditOpen(false)}
+              className="min-h-10 sm:min-h-0 px-3.5 py-2 sm:py-1.5 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] rounded-lg sm:rounded hover:bg-[#F6F7F4]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isBulkWorking}
+              className="min-h-10 sm:min-h-0 px-4 py-2 sm:py-1.5 text-xs font-medium text-white bg-[#395144] hover:bg-[#4E6C50] disabled:bg-[#C6CFC3] rounded-lg sm:rounded"
+            >
+              {isBulkWorking ? 'Applying...' : `Apply to ${selectedIds.size} Student${selectedIds.size === 1 ? '' : 's'}`}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

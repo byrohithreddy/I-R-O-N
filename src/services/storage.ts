@@ -455,6 +455,59 @@ class IronStorage {
     }
   }
 
+  public async bulkDeleteStudentsAsync(ids: string[]): Promise<number> {
+    if (ids.length === 0) return 0;
+    const idSet = new Set(ids);
+    const prevCache = [...this.studentsCache];
+    this.studentsCache = this.studentsCache.filter((s) => !idSet.has(s.id));
+    this.notifyListeners();
+    try {
+      const res = await api.students.bulkDelete(ids);
+      this.resetSyncState();
+      await this.syncWithBackend().catch(() => {});
+      return res.deleted ?? ids.length;
+    } catch (err: any) {
+      this.studentsCache = prevCache;
+      this.notifyListeners();
+      throw new Error(`Failed to delete selected students: ${err.message || err}`);
+    }
+  }
+
+  public async bulkUpdateStudentsAsync(
+    ids: string[],
+    updates: { branch?: string; academicYear?: string; backlogCount?: number; cgpa?: number }
+  ): Promise<number> {
+    if (ids.length === 0) return 0;
+    const idSet = new Set(ids);
+    const prevCache = [...this.studentsCache];
+    const now = new Date().toISOString();
+    this.studentsCache = this.studentsCache.map((s) => {
+      if (!idSet.has(s.id)) return s;
+      const nextBranch = updates.branch ? updates.branch.trim().toUpperCase() : s.branch;
+      return {
+        ...s,
+        branch: nextBranch,
+        department: updates.branch ? BRANCH_DEPARTMENT_MAP[nextBranch] || nextBranch : s.department,
+        academicYear: updates.academicYear !== undefined ? updates.academicYear.trim() : s.academicYear,
+        backlogCount: updates.backlogCount !== undefined ? updates.backlogCount : s.backlogCount,
+        activeBacklogs: updates.backlogCount !== undefined ? updates.backlogCount : s.activeBacklogs,
+        cgpa: updates.cgpa !== undefined ? updates.cgpa : s.cgpa,
+        updatedAt: now,
+      };
+    });
+    this.notifyListeners();
+    try {
+      const res = await api.students.bulkUpdate(ids, updates);
+      this.resetSyncState();
+      await this.syncWithBackend().catch(() => {});
+      return res.updated ?? ids.length;
+    } catch (err: any) {
+      this.studentsCache = prevCache;
+      this.notifyListeners();
+      throw new Error(`Failed to update selected students: ${err.message || err}`);
+    }
+  }
+
   // --- DRIVES ---
   public getDriveCredentials(driveOrId: Drive | string): DriveCredentials {
     const drive = typeof driveOrId === 'string' ? this.getDriveById(driveOrId) : driveOrId;

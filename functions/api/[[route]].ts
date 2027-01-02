@@ -1661,6 +1661,111 @@ export const onRequest: PagesFunction<Env> = async (context) => {
       return jsonResponse({ success: true });
     }
 
+    // Bulk Delete Students: POST /api/students/bulk-delete (Chunked D1-safe batch delete)
+    if (path === '/api/students/bulk-delete' && method === 'POST') {
+      const auth = await requireAuth(['TPO']);
+      if (auth.error) return auth.error;
+
+      const body = (await request.json()) as any;
+      const rawIds = body?.ids;
+      if (!Array.isArray(rawIds) || rawIds.length === 0) {
+        return jsonResponse({ error: 'Expected a non-empty ids array.' }, 400);
+      }
+
+      const ids = Array.from(
+        new Set(rawIds.map((id: unknown) => String(id || '').trim()).filter(Boolean))
+      );
+      if (ids.length === 0) {
+        return jsonResponse({ error: 'No valid student IDs provided.' }, 400);
+      }
+
+      const statements: D1PreparedStatement[] = [];
+      for (const chunk of chunkArray(ids, 85)) {
+        const placeholders = chunk.map(() => '?').join(',');
+        statements.push(
+          env.DB.prepare(`DELETE FROM students WHERE id IN (${placeholders})`).bind(...chunk)
+        );
+      }
+      statements.push(...bumpScopeStatements([SCOPE_STUDENTS, SCOPE_TPO, SCOPE_PUBLIC]));
+
+      await env.DB.batch(statements);
+      return jsonResponse({ success: true, deleted: ids.length });
+    }
+
+    // Bulk Update Students: POST /api/students/bulk-update (Chunked update of allowed fields)
+    if (path === '/api/students/bulk-update' && method === 'POST') {
+      const auth = await requireAuth(['TPO']);
+      if (auth.error) return auth.error;
+
+      const body = (await request.json()) as any;
+      const rawIds = body?.ids;
+      const updates = body?.updates;
+      if (!Array.isArray(rawIds) || rawIds.length === 0) {
+        return jsonResponse({ error: 'Expected a non-empty ids array.' }, 400);
+      }
+      if (!updates || typeof updates !== 'object') {
+        return jsonResponse({ error: 'Expected an updates object.' }, 400);
+      }
+
+      const ids = Array.from(
+        new Set(rawIds.map((id: unknown) => String(id || '').trim()).filter(Boolean))
+      );
+      if (ids.length === 0) {
+        return jsonResponse({ error: 'No valid student IDs provided.' }, 400);
+      }
+
+      const setClauses: string[] = [];
+      const setValues: any[] = [];
+
+      if (updates.branch !== undefined && String(updates.branch).trim() !== '') {
+        const cleanBranch = String(updates.branch).trim().toUpperCase();
+        const dept = BRANCH_DEPT_MAP[cleanBranch] || cleanBranch;
+        setClauses.push('branch = ?', 'department = ?');
+        setValues.push(cleanBranch, dept);
+      }
+      if (updates.academicYear !== undefined && String(updates.academicYear).trim() !== '') {
+        setClauses.push('academic_year = ?');
+        setValues.push(String(updates.academicYear).trim());
+      }
+      if (updates.backlogCount !== undefined) {
+        const bl = Number(updates.backlogCount);
+        if (!Number.isInteger(bl) || bl < 0 || bl > 50) {
+          return jsonResponse({ error: 'Backlogs must be a whole number between 0 and 50.' }, 400);
+        }
+        setClauses.push('active_backlogs = ?');
+        setValues.push(bl);
+      }
+      if (updates.cgpa !== undefined) {
+        const cgpa = Number(updates.cgpa);
+        if (!Number.isFinite(cgpa) || cgpa < 0 || cgpa > 10) {
+          return jsonResponse({ error: 'CGPA must be between 0 and 10.' }, 400);
+        }
+        setClauses.push('cgpa = ?');
+        setValues.push(cgpa);
+      }
+
+      if (setClauses.length === 0) {
+        return jsonResponse({ error: 'Select at least one field to update.' }, 400);
+      }
+
+      setClauses.push("updated_at = datetime('now')");
+      const statements: D1PreparedStatement[] = [];
+      const maxIdsPerChunk = Math.max(1, 85 - setValues.length);
+      for (const chunk of chunkArray(ids, maxIdsPerChunk)) {
+        const placeholders = chunk.map(() => '?').join(',');
+        statements.push(
+          env.DB.prepare(`UPDATE students SET ${setClauses.join(', ')} WHERE id IN (${placeholders})`).bind(
+            ...setValues,
+            ...chunk
+          )
+        );
+      }
+      statements.push(...bumpScopeStatements([SCOPE_STUDENTS, SCOPE_TPO]));
+
+      await env.DB.batch(statements);
+      return jsonResponse({ success: true, updated: ids.length });
+    }
+
     // Bulk Import Students: POST /api/students/bulk-import (Chunked D1-safe lookup & batched writes)
     if (path === '/api/students/bulk-import' && method === 'POST') {
       const auth = await requireAuth(['TPO']);

@@ -1073,6 +1073,112 @@ apiRouter.delete('/students/:id', authMiddleware, roleMiddleware(['TPO']), async
   }
 });
 
+// POST /api/students/bulk-delete (TPO Only - Chunked D1-safe batch delete)
+apiRouter.post('/students/bulk-delete', authMiddleware, roleMiddleware(['TPO']), async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const rawIds = req.body?.ids;
+    if (!Array.isArray(rawIds) || rawIds.length === 0) {
+      return res.status(400).json({ error: 'Expected a non-empty ids array.' });
+    }
+
+    const ids = Array.from(
+      new Set(rawIds.map((id: unknown) => String(id || '').trim()).filter(Boolean))
+    );
+    if (ids.length === 0) {
+      return res.status(400).json({ error: 'No valid student IDs provided.' });
+    }
+
+    const statements: any[] = [];
+    for (const chunk of chunkArray(ids, 85)) {
+      const placeholders = chunk.map(() => '?').join(',');
+      statements.push(
+        db.prepare(`DELETE FROM students WHERE id IN (${placeholders})`).bind(...chunk)
+      );
+    }
+    statements.push(...bumpScopeStatements(db, [SCOPE_STUDENTS, SCOPE_TPO, SCOPE_PUBLIC]));
+
+    await db.batch(statements);
+    res.json({ success: true, deleted: ids.length });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/students/bulk-update (TPO Only - Chunked update of allowed fields)
+apiRouter.post('/students/bulk-update', authMiddleware, roleMiddleware(['TPO']), async (req: Request, res: Response) => {
+  try {
+    const db = getDatabase();
+    const rawIds = req.body?.ids;
+    const updates = req.body?.updates;
+    if (!Array.isArray(rawIds) || rawIds.length === 0) {
+      return res.status(400).json({ error: 'Expected a non-empty ids array.' });
+    }
+    if (!updates || typeof updates !== 'object') {
+      return res.status(400).json({ error: 'Expected an updates object.' });
+    }
+
+    const ids = Array.from(
+      new Set(rawIds.map((id: unknown) => String(id || '').trim()).filter(Boolean))
+    );
+    if (ids.length === 0) {
+      return res.status(400).json({ error: 'No valid student IDs provided.' });
+    }
+
+    const setClauses: string[] = [];
+    const setValues: any[] = [];
+
+    if (updates.branch !== undefined && String(updates.branch).trim() !== '') {
+      const cleanBranch = String(updates.branch).trim().toUpperCase();
+      const dept = BRANCH_DEPARTMENT_MAP[cleanBranch] || cleanBranch;
+      setClauses.push('branch = ?', 'department = ?');
+      setValues.push(cleanBranch, dept);
+    }
+    if (updates.academicYear !== undefined && String(updates.academicYear).trim() !== '') {
+      setClauses.push('academic_year = ?');
+      setValues.push(String(updates.academicYear).trim());
+    }
+    if (updates.backlogCount !== undefined) {
+      const bl = Number(updates.backlogCount);
+      if (!Number.isInteger(bl) || bl < 0 || bl > 50) {
+        return res.status(400).json({ error: 'Backlogs must be a whole number between 0 and 50.' });
+      }
+      setClauses.push('active_backlogs = ?');
+      setValues.push(bl);
+    }
+    if (updates.cgpa !== undefined) {
+      const cgpa = Number(updates.cgpa);
+      if (!Number.isFinite(cgpa) || cgpa < 0 || cgpa > 10) {
+        return res.status(400).json({ error: 'CGPA must be between 0 and 10.' });
+      }
+      setClauses.push('cgpa = ?');
+      setValues.push(cgpa);
+    }
+
+    if (setClauses.length === 0) {
+      return res.status(400).json({ error: 'Select at least one field to update.' });
+    }
+
+    setClauses.push("updated_at = datetime('now')");
+    const statements: any[] = [];
+    const maxIdsPerChunk = Math.max(1, 85 - setValues.length);
+    for (const chunk of chunkArray(ids, maxIdsPerChunk)) {
+      const placeholders = chunk.map(() => '?').join(',');
+      statements.push(
+        db
+          .prepare(`UPDATE students SET ${setClauses.join(', ')} WHERE id IN (${placeholders})`)
+          .bind(...setValues, ...chunk)
+      );
+    }
+    statements.push(...bumpScopeStatements(db, [SCOPE_STUDENTS, SCOPE_TPO]));
+
+    await db.batch(statements);
+    res.json({ success: true, updated: ids.length });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST /api/students/bulk-import (TPO Only - Chunked D1-safe lookup & batched writes)
 apiRouter.post('/students/bulk-import', authMiddleware, roleMiddleware(['TPO']), async (req: Request, res: Response) => {
   try {
