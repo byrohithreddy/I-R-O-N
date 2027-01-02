@@ -20,6 +20,12 @@ import { TpoSecurity } from './components/tpo/TpoSecurity';
 import { CoordinatorView } from './components/coordinator/CoordinatorView';
 import { HrEvaluationView } from './components/hr/HrEvaluationView';
 import { OfflineIndicator } from './components/common/OfflineIndicator';
+import {
+  CurtainPhase,
+  CurtainTransition,
+  PageSkeleton,
+  PageSkeletonVariant,
+} from './components/common/MotionPrimitives';
 
 const FOCUS_SYNC_MIN_INTERVAL_MS = 15_000;
 
@@ -40,6 +46,18 @@ export default function App() {
     }
   });
   const [isTpoDrawerOpen, setIsTpoDrawerOpen] = useState(false);
+  const [curtainPhase, setCurtainPhase] = useState<CurtainPhase>('idle');
+  const [curtainDurations, setCurtainDurations] = useState({ closeMs: 340, openMs: 440 });
+  const [isPageLoading, setIsPageLoading] = useState(false);
+  const curtainTimersRef = React.useRef<ReturnType<typeof setTimeout>[]>([]);
+  const pageLoadTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      curtainTimersRef.current.forEach(clearTimeout);
+      if (pageLoadTimerRef.current) clearTimeout(pageLoadTimerRef.current);
+    };
+  }, []);
 
   const handleToggleTpoSidebar = () => {
     setIsTpoSidebarCollapsed((prev) => {
@@ -202,13 +220,76 @@ export default function App() {
     ironStorage.syncWithBackend().catch(() => {});
   };
 
+  const prefersReducedMotion = () =>
+    typeof window !== 'undefined' &&
+    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+
+  const triggerPageSkeleton = () => {
+    if (prefersReducedMotion()) return;
+    const isCompact = typeof window !== 'undefined' && window.innerWidth < 640;
+    if (pageLoadTimerRef.current) clearTimeout(pageLoadTimerRef.current);
+    setIsPageLoading(true);
+    pageLoadTimerRef.current = setTimeout(
+      () => {
+        setIsPageLoading(false);
+      },
+      isCompact ? 170 : 220
+    );
+  };
+
+  const getSkeletonVariantForView = (view: string): PageSkeletonVariant => {
+    if (view === 'tpo-global-analytics' || view === 'tpo-analytics') return 'analytics';
+    if (view === 'tpo-students' || view === 'tpo-placements' || view === 'tpo-expiry') return 'table';
+    if (view === 'tpo-security') return 'form';
+    if (view === 'public-drives' || view === 'tpo-drives') return 'cards';
+    return 'dashboard';
+  };
+
   const handleNavigate = (view: string, driveId?: string) => {
+    setIsTpoDrawerOpen(false);
     if (view === 'tpo-analytics' && driveId) {
       setSelectedAnalyticsDriveId(driveId);
     }
+
+    const reduced = prefersReducedMotion();
+
+    // Curtain Transition for every user clicking on About IRON
+    if (view === 'about' && currentView !== 'about') {
+      if (reduced) {
+        setCurrentView('about');
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        return;
+      }
+      const isCompact = typeof window !== 'undefined' && window.innerWidth < 640;
+      const closeMs = isCompact ? 280 : 340;
+      const openMs = isCompact ? 360 : 440;
+      setCurtainDurations({ closeMs, openMs });
+
+      curtainTimersRef.current.forEach(clearTimeout);
+      curtainTimersRef.current = [];
+      if (pageLoadTimerRef.current) clearTimeout(pageLoadTimerRef.current);
+      setIsPageLoading(false);
+      setCurtainPhase('closing');
+
+      const swapTimer = setTimeout(() => {
+        setCurrentView('about');
+        window.scrollTo({ top: 0, behavior: 'auto' });
+        setCurtainPhase('opening');
+      }, closeMs + 20);
+
+      const doneTimer = setTimeout(() => {
+        setCurtainPhase('idle');
+      }, closeMs + openMs + 60);
+
+      curtainTimersRef.current.push(swapTimer, doneTimer);
+      return;
+    }
+
+    if (view !== currentView) {
+      triggerPageSkeleton();
+    }
     setCurrentView(view);
-    setIsTpoDrawerOpen(false);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    window.scrollTo({ top: 0, behavior: reduced ? 'auto' : 'smooth' });
   };
 
   const drives = ironStorage.getDrives();
@@ -220,18 +301,11 @@ export default function App() {
     : 'pb-24 md:pb-8';
 
   if (isRestoringSession) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-[var(--color-page)]">
-        <div className="flex flex-col items-center gap-3 text-[var(--color-text-secondary)]">
-          <img src={iconSrc} alt="IRON Logo" className="h-9 w-9 animate-pulse" />
-          <span className="text-xs font-medium tracking-wide">Restoring session...</span>
-        </div>
-      </div>
-    );
+    return <PageSkeleton variant="app" />;
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--color-page)] font-sans text-[var(--color-text-primary)]">
+    <div className="min-h-screen flex flex-col bg-[var(--color-page)] font-sans text-[var(--color-text-primary)] overflow-x-clip">
       {/* Slim Detached Floating Top Bar */}
       <Header
         currentUser={currentUser}
@@ -262,80 +336,86 @@ export default function App() {
         )}
 
         <main className="app-main flex-1 min-w-0 w-full">
-          {/* ABOUT VIEW (Available to all users) */}
-          {currentView === 'about' && <AboutIron />}
+          {isPageLoading && currentView !== 'about' ? (
+            <PageSkeleton variant={getSkeletonVariantForView(currentView)} />
+          ) : (
+            <div key={currentView} className="iron-page-enter">
+              {/* ABOUT VIEW (Available to all users) */}
+              {currentView === 'about' && <AboutIron />}
 
-        {/* PUBLIC VIEWS */}
-        {!currentUser && currentView !== 'about' && (
-          <PublicHome
-            onOpenLogin={() => setIsLoginOpen(true)}
-            onRefresh={handleRefresh}
-          />
-        )}
+              {/* PUBLIC VIEWS */}
+              {!currentUser && currentView !== 'about' && (
+                <PublicHome
+                  onOpenLogin={() => setIsLoginOpen(true)}
+                  onRefresh={handleRefresh}
+                />
+              )}
 
-        {/* TPO ADMIN VIEWS */}
-        {currentUser && currentUser.role === 'TPO' && currentView !== 'about' && (
-          <>
-            {(currentView === 'tpo-dashboard' || currentView === 'tpo-home') && (
-              <TpoDashboard
-                onNavigate={(v, dId) => handleNavigate(v, dId)}
-                onCreateDrive={() => handleNavigate('tpo-drives')}
-              />
-            )}
-            {currentView === 'tpo-drives' && (
-              <TpoDrives
-                initialDriveId={selectedAnalyticsDriveId}
-                onNavigateToAnalytics={(dId) => {
-                  setSelectedAnalyticsDriveId(dId);
-                  setCurrentView('tpo-analytics');
-                }}
-                onRefresh={handleRefresh}
-              />
-            )}
-            {currentView === 'tpo-students' && (
-              <TpoStudentMaster onRefresh={handleRefresh} />
-            )}
-            {currentView === 'tpo-placements' && (
-              <TpoPlacedStudents onRefresh={handleRefresh} />
-            )}
-            {currentView === 'tpo-global-analytics' && (
-              <TpoGlobalAnalytics
-                onNavigateToDrive={(dId) => handleNavigate('tpo-analytics', dId)}
-              />
-            )}
-            {currentView === 'tpo-analytics' && (
-              <TpoDriveAnalytics
-                initialDriveId={selectedAnalyticsDriveId}
-                onBack={() => setCurrentView('tpo-drives')}
-              />
-            )}
-            {currentView === 'tpo-expiry' && (
-              <TpoDataExpiry onRefresh={handleRefresh} />
-            )}
-            {currentView === 'tpo-security' && (
-              <TpoSecurity onLogout={handleLogout} />
-            )}
-          </>
-        )}
+              {/* TPO ADMIN VIEWS */}
+              {currentUser && currentUser.role === 'TPO' && currentView !== 'about' && (
+                <>
+                  {(currentView === 'tpo-dashboard' || currentView === 'tpo-home') && (
+                    <TpoDashboard
+                      onNavigate={(v, dId) => handleNavigate(v, dId)}
+                      onCreateDrive={() => handleNavigate('tpo-drives')}
+                    />
+                  )}
+                  {currentView === 'tpo-drives' && (
+                    <TpoDrives
+                      initialDriveId={selectedAnalyticsDriveId}
+                      onNavigateToAnalytics={(dId) => {
+                        setSelectedAnalyticsDriveId(dId);
+                        handleNavigate('tpo-analytics', dId);
+                      }}
+                      onRefresh={handleRefresh}
+                    />
+                  )}
+                  {currentView === 'tpo-students' && (
+                    <TpoStudentMaster onRefresh={handleRefresh} />
+                  )}
+                  {currentView === 'tpo-placements' && (
+                    <TpoPlacedStudents onRefresh={handleRefresh} />
+                  )}
+                  {currentView === 'tpo-global-analytics' && (
+                    <TpoGlobalAnalytics
+                      onNavigateToDrive={(dId) => handleNavigate('tpo-analytics', dId)}
+                    />
+                  )}
+                  {currentView === 'tpo-analytics' && (
+                    <TpoDriveAnalytics
+                      initialDriveId={selectedAnalyticsDriveId}
+                      onBack={() => handleNavigate('tpo-drives')}
+                    />
+                  )}
+                  {currentView === 'tpo-expiry' && (
+                    <TpoDataExpiry onRefresh={handleRefresh} />
+                  )}
+                  {currentView === 'tpo-security' && (
+                    <TpoSecurity onLogout={handleLogout} />
+                  )}
+                </>
+              )}
 
-        {/* COORDINATOR VIEWS */}
-        {currentUser && currentUser.role === 'COORDINATOR' && currentView !== 'about' && (
-          <CoordinatorView
-            currentUser={currentUser}
-            currentView={currentView}
-            onRefresh={handleRefresh}
-            refreshTick={refreshTick}
-          />
-        )}
+              {/* COORDINATOR VIEWS */}
+              {currentUser && currentUser.role === 'COORDINATOR' && currentView !== 'about' && (
+                <CoordinatorView
+                  currentUser={currentUser}
+                  currentView={currentView}
+                  onRefresh={handleRefresh}
+                  refreshTick={refreshTick}
+                />
+              )}
 
-        {/* COMPANY HR VIEWS */}
-        {currentUser && currentUser.role === 'HR' && currentView !== 'about' && (
-          <HrEvaluationView
-            currentUser={currentUser}
-            onRefresh={handleRefresh}
-            refreshTick={refreshTick}
-          />
-        )}
+              {/* COMPANY HR VIEWS */}
+              {currentUser && currentUser.role === 'HR' && currentView !== 'about' && (
+                <HrEvaluationView
+                  currentUser={currentUser}
+                  onRefresh={handleRefresh}
+                  refreshTick={refreshTick}
+                />
+              )}
+            </div>
+          )}
         </main>
       </div>
 
@@ -387,6 +467,13 @@ export default function App() {
 
       {/* Non-intrusive standalone PWA offline status banner */}
       <OfflineIndicator />
+
+      {/* Curtain Transition overlay for About IRON */}
+      <CurtainTransition
+        phase={curtainPhase}
+        closeDurationMs={curtainDurations.closeMs}
+        openDurationMs={curtainDurations.openMs}
+      />
     </div>
   );
 }

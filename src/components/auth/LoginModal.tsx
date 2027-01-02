@@ -11,6 +11,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { TickIcon } from '../common/MotionPrimitives';
 
 interface LoginModalProps {
   isOpen: boolean;
@@ -33,10 +34,13 @@ export const LoginModal: React.FC<LoginModalProps> = ({
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [shakeKey, setShakeKey] = useState(0);
+  const [loginSucceeded, setLoginSucceeded] = useState(false);
 
   const handleRoleSelect = (role: 'TPO' | 'COORDINATOR' | 'HR') => {
     setSelectedRole(role);
     setError(null);
+    setLoginSucceeded(false);
     if (onClearNotice) onClearNotice();
   };
 
@@ -50,12 +54,16 @@ export const LoginModal: React.FC<LoginModalProps> = ({
 
     try {
       const result = await api.auth.login(cleanUser, cleanPass);
+      setLoginSucceeded(true);
+      await new Promise((resolve) => setTimeout(resolve, 360));
       onLoginSuccess(result.user);
       setUsername('');
       setPassword('');
+      setLoginSucceeded(false);
       onClose();
     } catch (err: any) {
       setError(err.message || 'Invalid username or password.');
+      setShakeKey((k) => k + 1);
     } finally {
       setIsLoading(false);
     }
@@ -125,7 +133,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({
         )}
 
         {error && (
-          <div className="p-3 text-xs bg-rose-50 border border-rose-200 text-rose-900 rounded-lg flex items-start gap-2">
+          <div
+            key={`err-${shakeKey}`}
+            className="iron-shake p-3 text-xs bg-rose-50 border border-rose-200 text-rose-900 rounded-lg flex items-start gap-2"
+          >
             <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
             <div className="flex-1">
               <p className="font-medium">{error}</p>
@@ -153,7 +164,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({
           </div>
         </div>
 
-        <div>
+        <div key={`pw-${shakeKey}`} className={error && shakeKey > 0 ? 'iron-shake' : ''}>
           <label className="block text-xs font-medium text-[var(--color-text-primary)] mb-1">
             Password
           </label>
@@ -166,19 +177,31 @@ export const LoginModal: React.FC<LoginModalProps> = ({
               required
               autoComplete="current-password"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (error) setError(null);
+              }}
               placeholder="Enter password"
-              className="iron-input w-full pl-9 pr-3 py-2 text-xs font-mono"
+              className={`iron-input w-full pl-9 pr-3 py-2 text-xs font-mono ${
+                error ? 'border-rose-400 focus:border-rose-500' : ''
+              }`}
             />
           </div>
         </div>
 
         <button
           type="submit"
-          disabled={isLoading}
-          className="iron-btn-primary w-full mt-2 py-2.5 px-4 text-xs flex items-center justify-center gap-2"
+          disabled={isLoading || loginSucceeded}
+          className={`iron-btn-primary w-full mt-2 py-2.5 px-4 text-xs flex items-center justify-center gap-2 ${
+            loginSucceeded ? '!bg-emerald-700' : ''
+          }`}
         >
-          {isLoading ? (
+          {loginSucceeded ? (
+            <>
+              <TickIcon className="w-4 h-4 text-white" />
+              <span>Signed In</span>
+            </>
+          ) : isLoading ? (
             <>
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
               <span>Verifying credentials...</span>

@@ -48,6 +48,7 @@ import {
   X,
 } from 'lucide-react';
 import { DriveStatus } from '../../types';
+import { SlidingTabs } from '../common/MotionPrimitives';
 import { ironStorage } from '../../services/storage';
 import { getIstCalendarDate } from '../../utils/date';
 import { ConversionFunnel, FunnelStage } from '../analytics/ConversionFunnel';
@@ -1409,30 +1410,16 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                   </p>
                 </div>
 
-                <div className="inline-flex rounded-lg bg-[#EEF1EC] p-0.5 text-xs shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setFunnelMode('entries')}
-                    className={`rounded-md px-2.5 py-1 font-medium whitespace-nowrap transition-colors ${
-                      funnelMode === 'entries'
-                        ? 'bg-white font-semibold text-[#395144] shadow-2xs'
-                        : 'text-[#525E54] hover:text-[#1F2B24]'
-                    }`}
-                  >
-                    All entries
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setFunnelMode('unique')}
-                    className={`rounded-md px-2.5 py-1 font-medium whitespace-nowrap transition-colors ${
-                      funnelMode === 'unique'
-                        ? 'bg-white font-semibold text-[#395144] shadow-2xs'
-                        : 'text-[#525E54] hover:text-[#1F2B24]'
-                    }`}
-                  >
-                    Unique students
-                  </button>
-                </div>
+                <SlidingTabs
+                  layoutId="ga-funnel-mode"
+                  value={funnelMode}
+                  onChange={setFunnelMode}
+                  items={[
+                    { id: 'entries', label: 'All entries' },
+                    { id: 'unique', label: 'Unique students' },
+                  ]}
+                  className="shrink-0"
+                />
               </div>
 
               <div className="my-auto py-1">
@@ -1567,28 +1554,17 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                   </p>
                 </div>
 
-                <div className="inline-flex rounded-lg bg-[#EEF1EC] p-0.5 text-xs shrink-0">
-                  {(
-                    [
-                      { id: 'volume', label: 'Volume' },
-                      { id: 'cumulative', label: 'Cumulative' },
-                      { id: 'yield', label: 'Yield %' },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => setMomentumMode(opt.id)}
-                      className={`rounded-md px-2.5 py-1 font-medium whitespace-nowrap transition-colors ${
-                        momentumMode === opt.id
-                          ? 'bg-white font-semibold text-[#395144] shadow-2xs'
-                          : 'text-[#525E54] hover:text-[#1F2B24]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
+                <SlidingTabs
+                  layoutId="ga-momentum-mode"
+                  value={momentumMode}
+                  onChange={setMomentumMode}
+                  items={[
+                    { id: 'volume', label: 'Volume' },
+                    { id: 'cumulative', label: 'Cumulative' },
+                    { id: 'yield', label: 'Yield %' },
+                  ]}
+                  className="shrink-0"
+                />
               </div>
 
               {analytics.monthlyTrend.length === 0 ? (
@@ -1878,22 +1854,17 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                   </p>
                 </div>
 
-                <div className="inline-flex rounded-lg bg-[#EEF1EC] p-0.5 text-xs shrink-0">
-                  {(['applied', 'attended', 'selected'] as const).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setBranchMetric(m)}
-                      className={`rounded-md px-2.5 py-1 font-medium capitalize whitespace-nowrap transition-colors ${
-                        branchMetric === m
-                          ? 'bg-white font-semibold text-[#395144] shadow-2xs'
-                          : 'text-[#525E54] hover:text-[#1F2B24]'
-                      }`}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
+                <SlidingTabs
+                  layoutId="ga-branch-metric"
+                  value={branchMetric}
+                  onChange={setBranchMetric}
+                  items={[
+                    { id: 'applied', label: 'Applied' },
+                    { id: 'attended', label: 'Attended' },
+                    { id: 'selected', label: 'Selected' },
+                  ]}
+                  className="shrink-0"
+                />
               </div>
 
               {branchTreemapData.nodes.length === 0 ? (
@@ -2036,53 +2007,28 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <div className="inline-flex rounded-lg bg-[#EEF1EC] p-0.5 text-[11px]">
-                    <button
-                      type="button"
-                      onClick={() => setDriveChartLayout('grouped')}
-                      className={`rounded-md px-2 py-1 font-medium whitespace-nowrap transition-colors ${
-                        driveChartLayout === 'grouped'
-                          ? 'bg-white font-semibold text-[#395144] shadow-2xs'
-                          : 'text-[#525E54]'
-                      }`}
-                    >
-                      Grouped
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDriveChartLayout('stacked')}
-                      className={`rounded-md px-2 py-1 font-medium whitespace-nowrap transition-colors ${
-                        driveChartLayout === 'stacked'
-                          ? 'bg-white font-semibold text-[#395144] shadow-2xs'
-                          : 'text-[#525E54]'
-                      }`}
-                    >
-                      Stacked
-                    </button>
-                  </div>
+                  <SlidingTabs
+                    layoutId="ga-drive-chart-layout"
+                    size="xs"
+                    value={driveChartLayout}
+                    onChange={setDriveChartLayout}
+                    items={[
+                      { id: 'grouped', label: 'Grouped' },
+                      { id: 'stacked', label: 'Stacked' },
+                    ]}
+                  />
 
-                  <div className="inline-flex rounded-lg bg-[#EEF1EC] p-0.5 text-[11px]">
-                    {(
-                      [
-                        { id: 'applied', label: 'Applied' },
-                        { id: 'selected', label: 'Selected' },
-                        { id: 'conversion', label: 'Yield %' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setDriveChartSort(opt.id)}
-                        className={`rounded-md px-2 py-1 font-medium whitespace-nowrap transition-colors ${
-                          driveChartSort === opt.id
-                            ? 'bg-white font-semibold text-[#395144] shadow-2xs'
-                            : 'text-[#525E54]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
+                  <SlidingTabs
+                    layoutId="ga-drive-chart-sort"
+                    size="xs"
+                    value={driveChartSort}
+                    onChange={setDriveChartSort}
+                    items={[
+                      { id: 'applied', label: 'Applied' },
+                      { id: 'selected', label: 'Selected' },
+                      { id: 'conversion', label: 'Yield %' },
+                    ]}
+                  />
                 </div>
               </div>
 
@@ -2646,30 +2592,17 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                   </p>
                 </div>
 
-                <div className="inline-flex rounded-lg bg-[#EEF1EC] p-0.5 text-[11px] shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setGenderMetric('selected')}
-                    className={`rounded-md px-2 py-1 font-medium whitespace-nowrap transition-colors ${
-                      genderMetric === 'selected'
-                        ? 'bg-white font-semibold text-[#395144] shadow-2xs'
-                        : 'text-[#525E54]'
-                    }`}
-                  >
-                    Offers
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setGenderMetric('applied')}
-                    className={`rounded-md px-2 py-1 font-medium whitespace-nowrap transition-colors ${
-                      genderMetric === 'applied'
-                        ? 'bg-white font-semibold text-[#395144] shadow-2xs'
-                        : 'text-[#525E54]'
-                    }`}
-                  >
-                    Applied
-                  </button>
-                </div>
+                <SlidingTabs
+                  layoutId="ga-gender-metric"
+                  size="xs"
+                  value={genderMetric}
+                  onChange={setGenderMetric}
+                  items={[
+                    { id: 'selected', label: 'Offers' },
+                    { id: 'applied', label: 'Applied' },
+                  ]}
+                  className="shrink-0"
+                />
               </div>
 
               {genderDonutData.length === 0 ? (
@@ -2782,30 +2715,16 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
                 </p>
               </div>
 
-              <div className="inline-flex rounded-lg bg-[#EEF1EC] p-0.5 text-xs self-start sm:self-auto">
-                <button
-                  type="button"
-                  onClick={() => setMatrixTab('drives')}
-                  className={`rounded-md px-3 py-1.5 font-medium whitespace-nowrap transition-colors ${
-                    matrixTab === 'drives'
-                      ? 'bg-white font-semibold text-[#395144] shadow-2xs'
-                      : 'text-[#525E54] hover:text-[#1F2B24]'
-                  }`}
-                >
-                  By drive ({sortedDriveRows.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMatrixTab('branches')}
-                  className={`rounded-md px-3 py-1.5 font-medium whitespace-nowrap transition-colors ${
-                    matrixTab === 'branches'
-                      ? 'bg-white font-semibold text-[#395144] shadow-2xs'
-                      : 'text-[#525E54] hover:text-[#1F2B24]'
-                  }`}
-                >
-                  By branch ({analytics.branchList.length})
-                </button>
-              </div>
+              <SlidingTabs
+                layoutId="ga-matrix-tab"
+                value={matrixTab}
+                onChange={setMatrixTab}
+                items={[
+                  { id: 'drives', label: `By drive (${sortedDriveRows.length})` },
+                  { id: 'branches', label: `By branch (${analytics.branchList.length})` },
+                ]}
+                className="self-start sm:self-auto"
+              />
             </div>
 
             {matrixTab === 'drives' ? (

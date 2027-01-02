@@ -5,6 +5,7 @@ import { StatusBadge } from '../common/StatusBadge';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { getCalendarDayDifference, getIstCalendarDate } from '../../utils/date';
 import { Modal } from '../common/Modal';
+import { TickIcon } from '../common/MotionPrimitives';
 import {
   Archive,
   Download,
@@ -24,6 +25,7 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
   const drives = ironStorage.getDrives();
 
   const [downloadedDrives, setDownloadedDrives] = useState<Set<string>>(new Set());
+  const [tickedDriveId, setTickedDriveId] = useState<string | null>(null);
   const [isGenerating, setIsGenerating] = useState<string | null>(null);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [deleteCandidate, setDeleteCandidate] = useState<Drive | null>(null);
@@ -45,6 +47,10 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
       document.body.removeChild(link);
 
       setDownloadedDrives((prev) => new Set([...prev, drive.id]));
+      setTickedDriveId(drive.id);
+      window.setTimeout(() => {
+        setTickedDriveId((curr) => (curr === drive.id ? null : curr));
+      }, 1900);
       setArchiveSuccessMessage(
         `Successfully generated and downloaded complete ZIP archive: ${fileName}. You may now safely confirm permanent deletion of this drive's temporary data.`
       );
@@ -137,7 +143,7 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
                   </div>
                   {isDownloaded ? (
                     <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                      <CheckCircle2 className="w-3 h-3" />
+                      <TickIcon className="w-3 h-3 text-emerald-600" />
                       Downloaded
                     </span>
                   ) : (
@@ -168,8 +174,18 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
                     onClick={() => handleDownloadArchive(d)}
                     className="inline-flex min-h-10 items-center justify-center gap-1.5 px-3 text-xs font-medium text-[#1F2B24] bg-white border border-[#CBD4C7] hover:bg-[#F6F7F4] rounded-lg transition-colors"
                   >
-                    <Download className="w-3.5 h-3.5 shrink-0" />
-                    <span>{isGenerating === d.id ? 'Archiving...' : 'Download ZIP'}</span>
+                    {tickedDriveId === d.id ? (
+                      <TickIcon className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    <span>
+                      {isGenerating === d.id
+                        ? 'Archiving...'
+                        : tickedDriveId === d.id
+                        ? 'Downloaded'
+                        : 'Download ZIP'}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -227,7 +243,7 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
                   <td className="py-3 px-3">
                     {isDownloaded ? (
                       <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <TickIcon className="w-3.5 h-3.5 text-emerald-600" />
                         Downloaded
                       </span>
                     ) : (
@@ -245,8 +261,18 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
                       className="inline-flex min-h-9 items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#1F2B24] bg-white border border-[#CBD4C7] hover:bg-[#F6F7F4] rounded-lg transition-colors"
                       title="Download complete ZIP archive"
                     >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>{isGenerating === d.id ? 'Archiving...' : 'Download ZIP'}</span>
+                      {tickedDriveId === d.id ? (
+                        <TickIcon className="w-3.5 h-3.5 text-emerald-600" />
+                      ) : (
+                        <Download className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {isGenerating === d.id
+                          ? 'Archiving...'
+                          : tickedDriveId === d.id
+                          ? 'Downloaded'
+                          : 'Download ZIP'}
+                      </span>
                     </button>
 
                     <button

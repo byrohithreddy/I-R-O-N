@@ -594,7 +594,7 @@ export const CoordinatorView: React.FC<CoordinatorViewProps> = ({
                       setActiveBatchId(b.id);
                       setMobilePane('roster');
                     }}
-                    className={`p-3.5 rounded-xl md:rounded border cursor-pointer transition-all ${
+                    className={`iron-grow-card p-3.5 rounded-xl md:rounded border cursor-pointer transition-all ${
                       isSelected
                         ? 'border-[#395144] bg-[#F6F7F4] shadow-xs'
                         : 'border-[#DDE3DA] bg-white hover:border-[#AAB7A6]'

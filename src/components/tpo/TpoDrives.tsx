@@ -5,6 +5,7 @@ import { calculateIstApplicationDeadline } from '../../utils/date';
 import { StatusBadge } from '../common/StatusBadge';
 import { Modal } from '../common/Modal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { SlidingTabs, TickIcon } from '../common/MotionPrimitives';
 import {
   BriefcaseBusiness,
   Plus,
@@ -12,7 +13,6 @@ import {
   Edit2,
   Users,
   Copy,
-  Check,
   CheckCircle2,
   XCircle,
   AlertCircle,
@@ -366,21 +366,17 @@ export const TpoDrives: React.FC<TpoDrivesProps> = ({
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex items-center gap-1 border-b border-[#DDE3DA] overflow-x-auto pb-1 text-xs">
-        {['ALL', 'UPCOMING', 'ONGOING', 'COMPLETED', 'DRAFT', 'CANCELLED'].map((st) => (
-          <button
-            key={st}
-            onClick={() => setFilterStatus(st)}
-            className={`px-3 py-1.5 font-medium whitespace-nowrap transition-colors ${
-              filterStatus === st
-                ? 'text-[#395144] border-b-2 border-[#395144] font-semibold'
-                : 'text-[#525E54] hover:text-[#1F2B24]'
-            }`}
-          >
-            {st} {st !== 'ALL' && `(${drives.filter((d) => d.status === st).length})`}
-          </button>
-        ))}
-      </div>
+      <SlidingTabs
+        variant="underline"
+        layoutId="tpo-drives-status-tabs"
+        value={filterStatus}
+        onChange={setFilterStatus}
+        ariaLabel="Filter drives by status"
+        items={['ALL', 'UPCOMING', 'ONGOING', 'COMPLETED', 'DRAFT', 'CANCELLED'].map((st) => ({
+          id: st,
+          label: `${st}${st !== 'ALL' ? ` (${drives.filter((d) => d.status === st).length})` : ''}`,
+        }))}
+      />
 
       {/* Mobile Drives Card List */}
       <div className="space-y-3 md:hidden">
@@ -407,7 +403,7 @@ export const TpoDrives: React.FC<TpoDrivesProps> = ({
           filteredDrives.map((d) => {
             const apps = ironStorage.getApplications(d.id);
             return (
-              <div key={d.id} className="rounded-xl border border-[#DDE3DA] bg-white p-4 space-y-3">
+              <div key={d.id} className="iron-grow-card rounded-xl border border-[#DDE3DA] bg-white p-4 space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="font-semibold text-sm text-[#395144] truncate">{d.companyName}</div>
@@ -1131,11 +1127,11 @@ export const TpoDrives: React.FC<TpoDrivesProps> = ({
                     className="text-[#525E54] hover:text-[#395144] flex items-center gap-1"
                   >
                     {copiedKey === 'coord' ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      <TickIcon className="w-3.5 h-3.5 text-emerald-700" />
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}
-                    <span>Copy</span>
+                    <span>{copiedKey === 'coord' ? 'Copied' : 'Copy'}</span>
                   </button>
                 </div>
                 <div className="font-mono text-[#3E4A40]">
@@ -1163,11 +1159,11 @@ export const TpoDrives: React.FC<TpoDrivesProps> = ({
                     className="text-[#525E54] hover:text-[#395144] flex items-center gap-1"
                   >
                     {copiedKey === 'hr' ? (
-                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      <TickIcon className="w-3.5 h-3.5 text-emerald-700" />
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}
-                    <span>Copy</span>
+                    <span>{copiedKey === 'hr' ? 'Copied' : 'Copy'}</span>
                   </button>
                 </div>
                 <div className="font-mono text-[#3E4A40]">

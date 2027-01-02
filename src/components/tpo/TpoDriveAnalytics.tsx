@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { exportSelectedStudentsToExcel } from '../../services/excelExport';
 import { ConversionFunnel, FunnelStage } from '../analytics/ConversionFunnel';
+import { SlidingTabs } from '../common/MotionPrimitives';
 
 interface TpoDriveAnalyticsProps {
   initialDriveId?: string;
@@ -1231,30 +1232,23 @@ export const TpoDriveAnalytics: React.FC<TpoDriveAnalyticsProps> = ({
               </div>
 
               {/* Status Segmented Buttons */}
-              <div className="flex items-center gap-1 bg-[#EEF1EC] p-0.5 rounded-lg text-xs overflow-x-auto max-w-full">
-                {[
-                  { id: 'ALL', label: `All (${allDataRecords.length})` },
-                  { id: 'PLACED', label: `Placed (${finalPlacedCount})` },
-                  { id: 'IN_FLIGHT', label: `In-Flight (${inFlightCount})` },
-                  { id: 'HOLD', label: `HOLD (${holdCountTotal})` },
-                  { id: 'ELIGIBLE', label: `Eligible (${eligibleCount})` },
-                ].map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => {
-                      setDataStatusFilter(tab.id);
-                      setDataCurrentPage(1);
-                    }}
-                    className={`px-2.5 py-1 rounded-md font-medium whitespace-nowrap transition-colors ${
-                      dataStatusFilter === tab.id
-                        ? 'bg-white text-[#395144] font-bold shadow-2xs'
-                        : 'text-[#525E54] hover:text-[#1F2B24]'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+              <div className="overflow-x-auto max-w-full">
+                <SlidingTabs
+                  layoutId="tpo-drive-analytics-status-tabs"
+                  value={dataStatusFilter}
+                  onChange={(next) => {
+                    setDataStatusFilter(next);
+                    setDataCurrentPage(1);
+                  }}
+                  ariaLabel="Filter drive candidates by status"
+                  items={[
+                    { id: 'ALL', label: `All (${allDataRecords.length})` },
+                    { id: 'PLACED', label: `Placed (${finalPlacedCount})` },
+                    { id: 'IN_FLIGHT', label: `In-Flight (${inFlightCount})` },
+                    { id: 'HOLD', label: `HOLD (${holdCountTotal})` },
+                    { id: 'ELIGIBLE', label: `Eligible (${eligibleCount})` },
+                  ]}
+                />
               </div>
             </div>
 

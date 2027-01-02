@@ -369,7 +369,7 @@ export const HrEvaluationView: React.FC<HrEvaluationViewProps> = ({
                         handleSelectBatch(b.id);
                         setMobilePane('evaluate');
                       }}
-                      className={`p-3.5 rounded-xl border cursor-pointer transition-all active:scale-[0.99] ${
+                      className={`iron-grow-card p-3.5 rounded-xl border cursor-pointer transition-all ${
                         isSelected
                           ? 'border-[#395144] bg-[#F6F7F4] shadow-xs'
                           : 'border-[#DDE3DA] bg-white hover:border-[#AAB7A6]'

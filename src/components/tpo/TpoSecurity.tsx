@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { TickIcon } from '../common/MotionPrimitives';
 
 interface PasswordChangeLog {
   id: string;
@@ -43,6 +44,7 @@ export const TpoSecurity: React.FC<TpoSecurityProps> = ({ onLogout }) => {
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [shakeKey, setShakeKey] = useState(0);
   const [successInfo, setSuccessInfo] = useState<{ message: string; countdown: number } | null>(null);
 
   const [logs, setLogs] = useState<PasswordChangeLog[]>([]);
@@ -184,6 +186,7 @@ export const TpoSecurity: React.FC<TpoSecurityProps> = ({ onLogout }) => {
       fetchLogs();
     } catch (err: any) {
       setErrorMessage(err.message || 'Failed to update password. Please check your current password and try again.');
+      setShakeKey((k) => k + 1);
     } finally {
       setIsSubmitting(false);
     }
@@ -281,7 +284,10 @@ export const TpoSecurity: React.FC<TpoSecurityProps> = ({ onLogout }) => {
             </div>
 
             {errorMessage && (
-              <div className="mt-4 p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-start gap-2.5 text-xs text-rose-800">
+              <div
+                key={`sec-err-${shakeKey}`}
+                className="iron-shake mt-4 p-3 bg-rose-50 border border-rose-200 rounded-lg flex items-start gap-2.5 text-xs text-rose-800"
+              >
                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                 <div className="flex-1 font-medium">{errorMessage}</div>
               </div>
@@ -289,7 +295,7 @@ export const TpoSecurity: React.FC<TpoSecurityProps> = ({ onLogout }) => {
 
             <form onSubmit={handleSubmit} className="mt-5 space-y-4">
               {/* Field 1: Old Password */}
-              <div>
+              <div key={`old-pw-${shakeKey}`} className={errorMessage && shakeKey > 0 ? 'iron-shake' : ''}>
                 <label className="block text-xs font-semibold text-[#1F2B24] mb-1.5">
                   Old password <span className="text-rose-500">*</span>
                 </label>
@@ -297,11 +303,18 @@ export const TpoSecurity: React.FC<TpoSecurityProps> = ({ onLogout }) => {
                   <input
                     type={showOldPassword ? 'text' : 'password'}
                     value={oldPassword}
-                    onChange={(e) => setOldPassword(e.target.value)}
+                    onChange={(e) => {
+                      setOldPassword(e.target.value);
+                      if (errorMessage) setErrorMessage(null);
+                    }}
                     placeholder="Enter your current password"
                     required
                     disabled={isSubmitting || !!successInfo}
-                    className="w-full text-xs px-3 py-2.5 pr-10 rounded-lg border border-[#CBD4C7] bg-white text-[#395144] placeholder-[#6B776D] focus:outline-none focus:ring-2 focus:ring-[#4E6C50] focus:border-[#4E6C50] transition-colors disabled:opacity-50"
+                    className={`w-full text-xs px-3 py-2.5 pr-10 rounded-lg border bg-white text-[#395144] placeholder-[#6B776D] focus:outline-none focus:ring-2 transition-colors disabled:opacity-50 ${
+                      errorMessage && shakeKey > 0
+                        ? 'border-rose-400 focus:ring-rose-300 focus:border-rose-500'
+                        : 'border-[#CBD4C7] focus:ring-[#4E6C50] focus:border-[#4E6C50]'
+                    }`}
                   />
                   <button
                     type="button"
@@ -451,10 +464,19 @@ export const TpoSecurity: React.FC<TpoSecurityProps> = ({ onLogout }) => {
               <div className="pt-2">
                 <button
                   type="submit"
-                  disabled={!canSubmit}
-                  className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-semibold text-white bg-[#395144] hover:bg-[#4E6C50] disabled:bg-[#C6CFC3] disabled:cursor-not-allowed rounded-lg shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#4E6C50]"
+                  disabled={!canSubmit && !successInfo}
+                  className={`w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-xs font-semibold text-white rounded-lg shadow-sm transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#4E6C50] ${
+                    successInfo
+                      ? 'bg-emerald-700'
+                      : 'bg-[#395144] hover:bg-[#4E6C50] disabled:bg-[#C6CFC3] disabled:cursor-not-allowed'
+                  }`}
                 >
-                  {isSubmitting ? (
+                  {successInfo ? (
+                    <>
+                      <TickIcon className="w-4 h-4 text-white" />
+                      Password Updated
+                    </>
+                  ) : isSubmitting ? (
                     <>
                       <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                       Updating Password...
@@ -496,7 +518,18 @@ export const TpoSecurity: React.FC<TpoSecurityProps> = ({ onLogout }) => {
             </div>
 
             <div className="mt-4">
-              {logs.length === 0 ? (
+              {isLoadingLogs && logs.length === 0 ? (
+                <div className="space-y-2.5 py-2" role="status" aria-label="Loading security logs">
+                  {Array.from({ length: 4 }).map((_, idx) => (
+                    <div key={idx} className="grid grid-cols-4 gap-3 py-2 border-b border-[#EEF1EC] last:border-b-0">
+                      <div className="iron-skeleton h-3.5 rounded w-28" />
+                      <div className="iron-skeleton h-3.5 rounded w-24" />
+                      <div className="iron-skeleton h-3.5 rounded w-20" />
+                      <div className="iron-skeleton h-3.5 rounded w-16 ml-auto" />
+                    </div>
+                  ))}
+                </div>
+              ) : logs.length === 0 ? (
                 <div className="p-6 text-center text-xs text-[#6B776D] bg-[#F6F7F4] rounded-lg border border-dashed border-[#DDE3DA]">
                   <History className="w-5 h-5 mx-auto mb-1 text-[#C5CFC1]" />
                   No previous password changes recorded.

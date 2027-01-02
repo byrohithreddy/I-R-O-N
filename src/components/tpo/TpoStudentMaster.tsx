@@ -8,6 +8,7 @@ import { getIstCalendarDate } from '../../utils/date';
 import { normalizeGender } from '../../utils/serverHelpers';
 import { Modal } from '../common/Modal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { TickIcon, useActionTick } from '../common/MotionPrimitives';
 import {
   Plus,
   Upload,
@@ -211,6 +212,7 @@ export const TpoStudentMaster: React.FC<TpoStudentMasterProps> = ({ onRefresh })
   const [bulkCgpa, setBulkCgpa] = useState('');
   const [bulkEditError, setBulkEditError] = useState<string | null>(null);
   const headerCheckboxRef = useRef<HTMLInputElement | null>(null);
+  const { isTicked, triggerTick } = useActionTick();
 
   // Form State
   const [formData, setFormData] = useState<Partial<Student>>({
@@ -492,11 +494,13 @@ export const TpoStudentMaster: React.FC<TpoStudentMasterProps> = ({ onRefresh })
   // Export CSV matching the real spreadsheet format
   const handleExportCSV = () => {
     downloadStudentsCsv(students, `IRON_Student_Master_DB_${getIstCalendarDate()}.csv`);
+    triggerTick('export');
   };
 
   const handleExportSelectedCSV = () => {
     if (selectedStudents.length === 0) return;
     downloadStudentsCsv(selectedStudents, `IRON_Students_Selected_${getIstCalendarDate()}.csv`);
+    triggerTick('exportSelected');
     setNotice({
       type: 'success',
       message: `Exported ${selectedStudents.length} selected student record${selectedStudents.length === 1 ? '' : 's'} to CSV.`,
@@ -508,6 +512,7 @@ export const TpoStudentMaster: React.FC<TpoStudentMasterProps> = ({ onRefresh })
     const text = selectedStudents.map((s) => s.rollNumber).join(', ');
     try {
       await navigator.clipboard.writeText(text);
+      triggerTick('copyRolls');
       setNotice({
         type: 'success',
         message: `Copied ${selectedStudents.length} roll number${selectedStudents.length === 1 ? '' : 's'} to clipboard.`,
@@ -808,8 +813,12 @@ export const TpoStudentMaster: React.FC<TpoStudentMasterProps> = ({ onRefresh })
             onClick={handleExportCSV}
             className="inline-flex min-h-10 sm:min-h-0 items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] hover:bg-[#F6F7F4] rounded-lg sm:rounded transition-colors"
           >
-            <Download className="w-3.5 h-3.5 text-[#525E54]" />
-            <span>Export CSV</span>
+            {isTicked('export') ? (
+              <TickIcon className="w-3.5 h-3.5 text-emerald-600" />
+            ) : (
+              <Download className="w-3.5 h-3.5 text-[#525E54]" />
+            )}
+            <span>{isTicked('export') ? 'Exported' : 'Export CSV'}</span>
           </button>
           <button
             type="button"
@@ -939,8 +948,12 @@ export const TpoStudentMaster: React.FC<TpoStudentMasterProps> = ({ onRefresh })
               onClick={handleCopyRollNumbers}
               className="inline-flex min-h-9 sm:min-h-0 items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] hover:bg-[#F6F7F4] rounded-md transition-colors disabled:opacity-50"
             >
-              <Copy className="w-3.5 h-3.5 shrink-0" />
-              <span>Copy Rolls</span>
+              {isTicked('copyRolls') ? (
+                <TickIcon className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+              ) : (
+                <Copy className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{isTicked('copyRolls') ? 'Copied' : 'Copy Rolls'}</span>
             </button>
             <button
               type="button"
@@ -948,8 +961,12 @@ export const TpoStudentMaster: React.FC<TpoStudentMasterProps> = ({ onRefresh })
               onClick={handleExportSelectedCSV}
               className="inline-flex min-h-9 sm:min-h-0 items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-[#3E4A40] bg-white border border-[#CBD4C7] hover:bg-[#F6F7F4] rounded-md transition-colors disabled:opacity-50"
             >
-              <Download className="w-3.5 h-3.5 shrink-0" />
-              <span>Export CSV</span>
+              {isTicked('exportSelected') ? (
+                <TickIcon className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+              ) : (
+                <Download className="w-3.5 h-3.5 shrink-0" />
+              )}
+              <span>{isTicked('exportSelected') ? 'Exported' : 'Export CSV'}</span>
             </button>
             <button
               type="button"

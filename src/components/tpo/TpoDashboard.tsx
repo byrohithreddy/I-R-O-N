@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Award,
   Briefcase,
-  Check,
   CheckCircle2,
   Copy,
   Globe,
@@ -19,6 +18,7 @@ import { ironStorage } from '../../services/storage';
 import { getCalendarDayDifference, getIstCalendarDate } from '../../utils/date';
 import { StatusBadge } from '../common/StatusBadge';
 import { Modal } from '../common/Modal';
+import { SlidingTabs, TickIcon } from '../common/MotionPrimitives';
 
 interface TpoDashboardProps {
   onNavigate: (view: string, driveId?: string) => void;
@@ -132,7 +132,7 @@ export const TpoDashboard: React.FC<TpoDashboardProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('tpo-students')}
-          className="iron-card p-3.5 sm:p-4 text-left hover:border-[#C3CEC0] transition-colors min-w-0"
+          className="iron-card iron-grow-card p-3.5 sm:p-4 text-left hover:border-[#C3CEC0] min-w-0"
         >
           <div className="flex items-center justify-between text-[#525E54] text-xs mb-1.5">
             <span className="truncate">Student Master DB</span>
@@ -147,7 +147,7 @@ export const TpoDashboard: React.FC<TpoDashboardProps> = ({
         <button
           type="button"
           onClick={() => setDriveTab('ACTIVE')}
-          className="iron-card p-3.5 sm:p-4 text-left hover:border-[#C3CEC0] transition-colors min-w-0"
+          className="iron-card iron-grow-card p-3.5 sm:p-4 text-left hover:border-[#C3CEC0] min-w-0"
         >
           <div className="flex items-center justify-between text-[#525E54] text-xs mb-1.5">
             <span className="truncate">Active Drives</span>
@@ -162,7 +162,7 @@ export const TpoDashboard: React.FC<TpoDashboardProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('tpo-placements')}
-          className="iron-card p-3.5 sm:p-4 text-left hover:border-[#C3CEC0] transition-colors min-w-0"
+          className="iron-card iron-grow-card p-3.5 sm:p-4 text-left hover:border-[#C3CEC0] min-w-0"
         >
           <div className="flex items-center justify-between text-[#525E54] text-xs mb-1.5">
             <span className="truncate">Placed Offers</span>
@@ -179,7 +179,7 @@ export const TpoDashboard: React.FC<TpoDashboardProps> = ({
         <button
           type="button"
           onClick={() => setDriveTab('COMPLETED')}
-          className="iron-card p-3.5 sm:p-4 text-left hover:border-[#C3CEC0] transition-colors min-w-0"
+          className="iron-card iron-grow-card p-3.5 sm:p-4 text-left hover:border-[#C3CEC0] min-w-0"
         >
           <div className="flex items-center justify-between text-[#525E54] text-xs mb-1.5">
             <span className="truncate">Completed Drives</span>
@@ -262,30 +262,19 @@ export const TpoDashboard: React.FC<TpoDashboardProps> = ({
           </div>
 
           <div className="overflow-x-auto max-w-full pb-0.5">
-            <div className="inline-flex rounded-lg bg-[#EEF1EC] p-0.5 text-xs min-w-max">
-              {(
-                [
-                  { id: 'ALL', label: 'All' },
-                  { id: 'ACTIVE', label: 'Active' },
-                  { id: 'COMPLETED', label: 'Completed' },
-                  { id: 'DRAFT', label: 'Draft' },
-                  { id: 'CANCELLED', label: 'Cancelled' },
-                ] as const
-              ).map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => setDriveTab(t.id)}
-                  className={`min-h-8 sm:min-h-7 rounded-md px-2.5 py-1 font-medium whitespace-nowrap transition-colors ${
-                    driveTab === t.id
-                      ? 'bg-white font-semibold text-[#395144] shadow-2xs'
-                      : 'text-[#525E54] hover:text-[#1F2B24]'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
-            </div>
+            <SlidingTabs
+              layoutId="tpo-dashboard-drive-tabs"
+              value={driveTab}
+              onChange={setDriveTab}
+              ariaLabel="Filter drives by status"
+              items={[
+                { id: 'ALL', label: 'All' },
+                { id: 'ACTIVE', label: 'Active' },
+                { id: 'COMPLETED', label: 'Completed' },
+                { id: 'DRAFT', label: 'Draft' },
+                { id: 'CANCELLED', label: 'Cancelled' },
+              ]}
+            />
           </div>
         </div>
 
@@ -500,7 +489,7 @@ export const TpoDashboard: React.FC<TpoDashboardProps> = ({
                     className="min-h-8 px-2 text-[#525E54] hover:text-[#395144] flex items-center gap-1 rounded"
                   >
                     {copiedKey === 'coord' ? (
-                      <Check className="w-3.5 h-3.5 text-[#395144]" />
+                      <TickIcon className="w-3.5 h-3.5 text-emerald-700" />
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}
@@ -532,7 +521,7 @@ export const TpoDashboard: React.FC<TpoDashboardProps> = ({
                     className="min-h-8 px-2 text-[#525E54] hover:text-[#395144] flex items-center gap-1 rounded"
                   >
                     {copiedKey === 'hr' ? (
-                      <Check className="w-3.5 h-3.5 text-[#395144]" />
+                      <TickIcon className="w-3.5 h-3.5 text-emerald-700" />
                     ) : (
                       <Copy className="w-3.5 h-3.5" />
                     )}
