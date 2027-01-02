@@ -677,10 +677,10 @@ apiRouter.get('/sync', async (req: Request, res: Response) => {
         ? db.prepare('SELECT * FROM round_results WHERE drive_id = ?').bind(staffDriveId).all<any>()
         : Promise.resolve({ results: [] }),
       isTpo
-        ? db.prepare('SELECT * FROM placements ORDER BY placed_at DESC').all<any>()
+        ? db.prepare('SELECT * FROM placements WHERE drive_id IN (SELECT id FROM drives) ORDER BY placed_at DESC').all<any>()
         : staffDriveId
-        ? db.prepare('SELECT * FROM placements WHERE drive_id = ? ORDER BY placed_at DESC').bind(staffDriveId).all<any>()
-        : db.prepare('SELECT * FROM placements ORDER BY placed_at DESC').all<any>(),
+        ? db.prepare('SELECT * FROM placements WHERE drive_id = ? AND drive_id IN (SELECT id FROM drives) ORDER BY placed_at DESC').bind(staffDriveId).all<any>()
+        : db.prepare('SELECT * FROM placements WHERE drive_id IN (SELECT id FROM drives) ORDER BY placed_at DESC').all<any>(),
     ]);
 
     res.setHeader('ETag', etag);
@@ -2847,10 +2847,10 @@ apiRouter.get('/placements', async (req: Request, res: Response) => {
     const db = getDatabase();
     const driveId = req.query.driveId ? String(req.query.driveId) : null;
 
-    let sql = 'SELECT * FROM placements';
+    let sql = 'SELECT * FROM placements WHERE drive_id IN (SELECT id FROM drives)';
     const params: any[] = [];
     if (driveId) {
-      sql += ' WHERE drive_id = ?';
+      sql += ' AND drive_id = ?';
       params.push(driveId);
     }
     sql += ' ORDER BY placed_at DESC';
@@ -2917,15 +2917,16 @@ apiRouter.delete('/drives/:id/purge', authMiddleware, roleMiddleware(['TPO']), a
         req.user?.username || 'TPO',
         JSON.stringify(drive)
       ),
-      db.prepare('DELETE FROM placements WHERE drive_id = ?').bind(driveId),
-      db.prepare('DELETE FROM evaluations WHERE round_id IN (SELECT id FROM rounds WHERE drive_id = ?)').bind(driveId),
-      db.prepare('DELETE FROM round_results WHERE drive_id = ?').bind(driveId),
-      db.prepare('DELETE FROM batch_students WHERE drive_id = ?').bind(driveId),
-      db.prepare('DELETE FROM batches WHERE drive_id = ?').bind(driveId),
-      db.prepare('DELETE FROM round_candidates WHERE drive_id = ?').bind(driveId),
+      db.prepare('DELETE FROM placements WHERE drive_id = ? OR source_round_id IN (SELECT id FROM rounds WHERE drive_id = ?)').bind(driveId, driveId),
+      db.prepare('DELETE FROM evaluations WHERE round_id IN (SELECT id FROM rounds WHERE drive_id = ?) OR batch_id IN (SELECT id FROM batches WHERE drive_id = ?)').bind(driveId, driveId),
+      db.prepare('DELETE FROM round_results WHERE drive_id = ? OR round_id IN (SELECT id FROM rounds WHERE drive_id = ?) OR batch_id IN (SELECT id FROM batches WHERE drive_id = ?)').bind(driveId, driveId, driveId),
+      db.prepare('DELETE FROM batch_students WHERE drive_id = ? OR round_id IN (SELECT id FROM rounds WHERE drive_id = ?) OR batch_id IN (SELECT id FROM batches WHERE drive_id = ?)').bind(driveId, driveId, driveId),
+      db.prepare('DELETE FROM batches WHERE drive_id = ? OR round_id IN (SELECT id FROM rounds WHERE drive_id = ?)').bind(driveId, driveId),
+      db.prepare('DELETE FROM round_candidates WHERE drive_id = ? OR round_id IN (SELECT id FROM rounds WHERE drive_id = ?)').bind(driveId, driveId),
       db.prepare('DELETE FROM applications WHERE drive_id = ?').bind(driveId),
       db.prepare('DELETE FROM rounds WHERE drive_id = ?').bind(driveId),
       db.prepare('DELETE FROM drive_credentials WHERE drive_id = ?').bind(driveId),
+      db.prepare('DELETE FROM password_change_logs WHERE user_id IN (SELECT id FROM users WHERE drive_id = ?)').bind(driveId),
       db.prepare('DELETE FROM users WHERE drive_id = ?').bind(driveId),
       db.prepare('DELETE FROM drives WHERE id = ?').bind(driveId),
       ...bumpScopeStatements(db, [SCOPE_PUBLIC, SCOPE_TPO, driveScope(driveId)]),

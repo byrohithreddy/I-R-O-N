@@ -1862,43 +1862,88 @@ Retained as permanent backup in accordance with IRON 6-Month Data Retention Poli
     return { zipBlob, fileName };
   }
 
-  public confirmArchiveAndDeleteDrive(driveId: string): void {
-    const drive = this.getDriveById(driveId);
-    if (!drive) throw new Error('Drive not found.');
+  public async confirmArchiveAndDeleteDrive(driveId: string): Promise<void> {
+    // Delete on the backend first so the server remains authoritative if purge fails.
+    await api.drives.purge(driveId);
+
+    // Clear any pending optimistic state for this drive before purging local caches.
+    this.pendingDriveUpdates.delete(driveId);
+
+    // Capture drive round and batch IDs before filtering them out.
+    const allRounds = this.getRounds();
+    const deletedRoundIds = new Set(allRounds.filter((r) => r.driveId === driveId).map((r) => r.id));
+
+    const allBatches = this.getBatches();
+    const deletedBatchIds = new Set(
+      allBatches
+        .filter((b) => b.driveId === driveId || deletedRoundIds.has(b.roundId))
+        .map((b) => b.id)
+    );
+
+    for (const [key, value] of this.pendingEvaluationWrites) {
+      if (deletedBatchIds.has(value.evaluation.batchId)) {
+        this.pendingEvaluationWrites.delete(key);
+      }
+    }
 
     // 1. Delete drive-specific applications
     const apps = this.getApplications().filter((a) => a.driveId !== driveId);
     this.set(STORAGE_KEYS.APPLICATIONS, apps);
 
     // 2. Delete drive-specific rounds
-    const rounds = this.getRounds().filter((r) => r.driveId !== driveId);
+    const rounds = allRounds.filter((r) => r.driveId !== driveId);
     this.set(STORAGE_KEYS.ROUNDS, rounds);
 
     // 3. Delete drive candidates
-    const cands = this.getCandidates().filter((c) => c.driveId !== driveId);
+    const cands = this.getCandidates().filter(
+      (c) => c.driveId !== driveId && !deletedRoundIds.has(c.roundId)
+    );
     this.set(STORAGE_KEYS.CANDIDATES, cands);
 
-    // 4. Delete drive batches & batch students
-    const batches = this.getBatches().filter((b) => b.driveId !== driveId);
+    // 4. Delete drive batches, batch students, and evaluations
+    const batches = allBatches.filter((b) => !deletedBatchIds.has(b.id));
     this.set(STORAGE_KEYS.BATCHES, batches);
 
     const remainingBatchIds = new Set(batches.map((b) => b.id));
-    const batchStudents = this.getBatchStudents().filter((bs) => remainingBatchIds.has(bs.batchId));
+    const batchStudents = this.getBatchStudents().filter(
+      (bs) =>
+        remainingBatchIds.has(bs.batchId) &&
+        !deletedBatchIds.has(bs.batchId) &&
+        !deletedRoundIds.has(bs.roundId)
+    );
     this.set(STORAGE_KEYS.BATCH_STUDENTS, batchStudents);
 
+    const evaluations = this.getEvaluations().filter((e) => !deletedBatchIds.has(e.batchId));
+    this.set(STORAGE_KEYS.EVALUATIONS, evaluations);
+
     // 5. Delete drive round results
-    const results = this.getRoundResults().filter((rr) => rr.driveId !== driveId);
+    const results = this.getRoundResults().filter(
+      (rr) =>
+        rr.driveId !== driveId &&
+        !deletedRoundIds.has(rr.roundId) &&
+        !deletedBatchIds.has(rr.batchId)
+    );
     this.set(STORAGE_KEYS.ROUND_RESULTS, results);
 
-    // 6. Delete drive record itself
+    // 6. Delete all placement records linked to this drive so they never appear in TPO repository or analytics
+    const placements = this.getPlacements().filter(
+      (p) =>
+        p.driveId !== driveId &&
+        (!p.sourceRoundId || !deletedRoundIds.has(p.sourceRoundId)) &&
+        (!p.finalRoundId || !deletedRoundIds.has(p.finalRoundId))
+    );
+    this.set(STORAGE_KEYS.PLACEMENTS, placements);
+
+    // 7. Delete drive record itself
     const drives = this.getDrives().filter((d) => d.id !== driveId);
     this.set(STORAGE_KEYS.DRIVES, drives);
-    this.notifyListeners();
-    api.drives.purge(driveId).then(() => this.syncWithBackend()).catch(console.warn);
 
-    // NOTE: CRITICAL BUSINESS RULE 32:
-    // Permanent Student Master DB remains untouched!
-    // Historical minimal placement record remains for college records.
+    // Reset revision cursor so subsequent sync pulls fresh authoritative state
+    this.resetSyncState();
+    this.notifyListeners();
+    await this.syncWithBackend().catch(() => {});
+
+    // NOTE: Permanent Student Master DB (students table) remains untouched.
   }
 }
 

@@ -25,6 +25,7 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
 
   const [downloadedDrives, setDownloadedDrives] = useState<Set<string>>(new Set());
   const [isGenerating, setIsGenerating] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [deleteCandidate, setDeleteCandidate] = useState<Drive | null>(null);
   const [archiveSuccessMessage, setArchiveSuccessMessage] = useState<string | null>(null);
   const [archiveErrorMessage, setArchiveErrorMessage] = useState<string | null>(null);
@@ -54,19 +55,23 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
     }
   };
 
-  const handleConfirmDeletion = () => {
-    if (!deleteCandidate) return;
+  const handleConfirmDeletion = async () => {
+    if (!deleteCandidate || isDeleting) return;
+    const target = deleteCandidate;
     setArchiveErrorMessage(null);
+    setArchiveSuccessMessage(null);
+    setIsDeleting(target.id);
+    setDeleteCandidate(null);
     try {
-      ironStorage.confirmArchiveAndDeleteDrive(deleteCandidate.id);
-      setDeleteCandidate(null);
+      await ironStorage.confirmArchiveAndDeleteDrive(target.id);
       setArchiveSuccessMessage(
-        `Drive "${deleteCandidate.companyName}" and all associated temporary rounds, batches, and applications have been safely deleted. Permanent Student Master DB records remain intact.`
+        `Drive "${target.companyName}" and all associated rounds, batches, evaluations, applications, and placed-student records for this drive have been permanently deleted from IRON and all TPO analytics. Permanent Student Master DB records remain intact.`
       );
       onRefresh();
     } catch (err: any) {
-      setDeleteCandidate(null);
-      setArchiveErrorMessage(`Deletion failed: ${err.message}`);
+      setArchiveErrorMessage(`Deletion failed: ${err?.message || 'Unable to delete drive.'}`);
+    } finally {
+      setIsDeleting(null);
     }
   };
 
@@ -91,7 +96,7 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
         </div>
         <p className="text-[#525E54] leading-relaxed">
           1. <strong>Student Master DB</strong> is permanent and is never deleted when a drive expires.<br />
-          2. <strong>Drive-Specific Data</strong> (applications, rounds, batches, evaluations) must be archived after 6 months.<br />
+          2. <strong>Drive-Specific Data</strong> (applications, rounds, batches, evaluations, and placed-student records for that drive) are permanently removed from TPO Placed Students Repository and all analytics upon deletion.<br />
           3. Complete download of verified multi-CSV ZIP archive is required prior to database purge.
         </p>
       </div>
@@ -168,11 +173,12 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
                   </button>
                   <button
                     type="button"
+                    disabled={isDeleting === d.id}
                     onClick={() => setDeleteCandidate(d)}
-                    className="inline-flex min-h-10 items-center justify-center gap-1.5 px-3 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors"
+                    className="inline-flex min-h-10 items-center justify-center gap-1.5 px-3 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors disabled:opacity-60"
                   >
                     <Trash2 className="w-3.5 h-3.5 shrink-0" />
-                    <span>Delete Drive</span>
+                    <span>{isDeleting === d.id ? 'Deleting...' : 'Delete Drive'}</span>
                   </button>
                 </div>
               </div>
@@ -245,12 +251,13 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
 
                     <button
                       type="button"
+                      disabled={isDeleting === d.id}
                       onClick={() => setDeleteCandidate(d)}
-                      className="inline-flex min-h-9 items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors"
+                      className="inline-flex min-h-9 items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition-colors disabled:opacity-60"
                       title="Delete temporary drive records"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>Delete Drive</span>
+                      <span>{isDeleting === d.id ? 'Deleting...' : 'Delete Drive'}</span>
                     </button>
                   </td>
                 </tr>
@@ -266,7 +273,7 @@ export const TpoDataExpiry: React.FC<TpoDataExpiryProps> = ({ onRefresh }) => {
         onClose={() => setDeleteCandidate(null)}
         onConfirm={handleConfirmDeletion}
         title="⚠ Permanent Drive Deletion"
-        message={`This will permanently delete all drive-specific data for "${deleteCandidate?.companyName}" (including applications, round progression, batches, and HR evaluations) from IRON.\n\nCRITICAL GUARANTEE: The Student Master Database will NOT be deleted.\n\nThis action cannot be undone. Please ensure you have downloaded the complete ZIP archive before proceeding.`}
+        message={`This will permanently delete all drive-specific data for "${deleteCandidate?.companyName}" (including applications, round progression, batches, HR evaluations, and placed-student records for this drive) from IRON, the TPO Placed Students Repository, and all analytics.\n\nCRITICAL GUARANTEE: The Student Master Database will NOT be deleted.\n\nThis action cannot be undone. Please ensure you have downloaded the complete ZIP archive before proceeding.`}
         confirmLabel="Confirm Permanent Deletion"
         cancelLabel="Cancel"
         isDestructive={true}

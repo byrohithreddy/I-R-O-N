@@ -53,10 +53,12 @@ export const TpoDashboard: React.FC<TpoDashboardProps> = ({
   };
 
   const { studentCount, drives, placements } = useMemo(() => {
+    const activeDrivesList = ironStorage.getDrives();
+    const activeDriveIds = new Set(activeDrivesList.map((d) => d.id));
     return {
       studentCount: ironStorage.getStudentCount(),
-      drives: ironStorage.getDrives(),
-      placements: ironStorage.getPlacements(),
+      drives: activeDrivesList,
+      placements: ironStorage.getPlacements().filter((p) => activeDriveIds.has(p.driveId)),
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncTick]);

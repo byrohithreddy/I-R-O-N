@@ -510,10 +510,10 @@ export const onRequest: PagesFunction<Env> = async (context) => {
           ? env.DB.prepare('SELECT * FROM round_results WHERE drive_id = ?').bind(staffDriveId).all()
           : Promise.resolve({ results: [] }),
         isTpo
-          ? env.DB.prepare('SELECT * FROM placements ORDER BY placed_at DESC').all()
+          ? env.DB.prepare('SELECT * FROM placements WHERE drive_id IN (SELECT id FROM drives) ORDER BY placed_at DESC').all()
           : staffDriveId
-          ? env.DB.prepare('SELECT * FROM placements WHERE drive_id = ? ORDER BY placed_at DESC').bind(staffDriveId).all()
-          : env.DB.prepare('SELECT * FROM placements ORDER BY placed_at DESC').all(),
+          ? env.DB.prepare('SELECT * FROM placements WHERE drive_id = ? AND drive_id IN (SELECT id FROM drives) ORDER BY placed_at DESC').bind(staffDriveId).all()
+          : env.DB.prepare('SELECT * FROM placements WHERE drive_id IN (SELECT id FROM drives) ORDER BY placed_at DESC').all(),
       ]);
 
       return jsonResponse({
@@ -1426,15 +1426,16 @@ export const onRequest: PagesFunction<Env> = async (context) => {
           auth.user?.username || 'TPO',
           JSON.stringify(drive)
         ),
-        env.DB.prepare('DELETE FROM placements WHERE drive_id = ?').bind(driveId),
-        env.DB.prepare('DELETE FROM evaluations WHERE round_id IN (SELECT id FROM rounds WHERE drive_id = ?)').bind(driveId),
-        env.DB.prepare('DELETE FROM round_results WHERE drive_id = ?').bind(driveId),
-        env.DB.prepare('DELETE FROM batch_students WHERE drive_id = ?').bind(driveId),
-        env.DB.prepare('DELETE FROM batches WHERE drive_id = ?').bind(driveId),
-        env.DB.prepare('DELETE FROM round_candidates WHERE drive_id = ?').bind(driveId),
+        env.DB.prepare('DELETE FROM placements WHERE drive_id = ? OR source_round_id IN (SELECT id FROM rounds WHERE drive_id = ?)').bind(driveId, driveId),
+        env.DB.prepare('DELETE FROM evaluations WHERE round_id IN (SELECT id FROM rounds WHERE drive_id = ?) OR batch_id IN (SELECT id FROM batches WHERE drive_id = ?)').bind(driveId, driveId),
+        env.DB.prepare('DELETE FROM round_results WHERE drive_id = ? OR round_id IN (SELECT id FROM rounds WHERE drive_id = ?) OR batch_id IN (SELECT id FROM batches WHERE drive_id = ?)').bind(driveId, driveId, driveId),
+        env.DB.prepare('DELETE FROM batch_students WHERE drive_id = ? OR round_id IN (SELECT id FROM rounds WHERE drive_id = ?) OR batch_id IN (SELECT id FROM batches WHERE drive_id = ?)').bind(driveId, driveId, driveId),
+        env.DB.prepare('DELETE FROM batches WHERE drive_id = ? OR round_id IN (SELECT id FROM rounds WHERE drive_id = ?)').bind(driveId, driveId),
+        env.DB.prepare('DELETE FROM round_candidates WHERE drive_id = ? OR round_id IN (SELECT id FROM rounds WHERE drive_id = ?)').bind(driveId, driveId),
         env.DB.prepare('DELETE FROM applications WHERE drive_id = ?').bind(driveId),
         env.DB.prepare('DELETE FROM rounds WHERE drive_id = ?').bind(driveId),
         env.DB.prepare('DELETE FROM drive_credentials WHERE drive_id = ?').bind(driveId),
+        env.DB.prepare('DELETE FROM password_change_logs WHERE user_id IN (SELECT id FROM users WHERE drive_id = ?)').bind(driveId),
         env.DB.prepare('DELETE FROM users WHERE drive_id = ?').bind(driveId),
         env.DB.prepare('DELETE FROM drives WHERE id = ?').bind(driveId),
         ...bumpScopeStatements([SCOPE_PUBLIC, SCOPE_TPO, driveScope(driveId)]),
@@ -1753,10 +1754,10 @@ export const onRequest: PagesFunction<Env> = async (context) => {
     // 4. Placements: /api/placements
     if (path === '/api/placements' && method === 'GET') {
       const driveId = url.searchParams.get('driveId');
-      let sql = 'SELECT * FROM placements';
+      let sql = 'SELECT * FROM placements WHERE drive_id IN (SELECT id FROM drives)';
       const params: any[] = [];
       if (driveId) {
-        sql += ' WHERE drive_id = ?';
+        sql += ' AND drive_id = ?';
         params.push(driveId);
       }
       sql += ' ORDER BY placed_at DESC';

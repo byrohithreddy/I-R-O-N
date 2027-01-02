@@ -252,7 +252,8 @@ export const TpoGlobalAnalytics: React.FC<TpoGlobalAnalyticsProps> = ({
   const batchStudents = ironStorage.getBatchStudents();
   const evaluations = ironStorage.getEvaluations();
   const roundResults = ironStorage.getRoundResults();
-  const placements = ironStorage.getPlacements();
+  const activeDriveIds = new Set(drives.map((d) => d.id));
+  const placements = ironStorage.getPlacements().filter((p) => activeDriveIds.has(p.driveId));
 
   const studentMap = useMemo(() => new Map(students.map((s) => [s.id, s])), [students]);
   const batchDriveMap = useMemo(() => new Map(batches.map((b) => [b.id, b.driveId])), [batches]);

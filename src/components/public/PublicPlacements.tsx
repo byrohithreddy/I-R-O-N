@@ -5,7 +5,8 @@ import { StatusBadge } from '../common/StatusBadge';
 import { Search } from 'lucide-react';
 
 export const PublicPlacements: React.FC = () => {
-  const placements: Placement[] = ironStorage.getPlacements();
+  const activeDriveIds = new Set(ironStorage.getDrives().map((d) => d.id));
+  const placements: Placement[] = ironStorage.getPlacements().filter((p) => activeDriveIds.has(p.driveId));
   const students: Student[] = ironStorage.getStudents();
   const studentMap = new Map(students.map((s) => [s.id, s]));
 

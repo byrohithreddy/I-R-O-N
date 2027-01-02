@@ -10,12 +10,12 @@ interface TpoPlacedStudentsProps {
 }
 
 export const TpoPlacedStudents: React.FC<TpoPlacedStudentsProps> = () => {
-  const placements: Placement[] = ironStorage.getPlacements();
-  const students: Student[] = ironStorage.getStudents();
   const drives: Drive[] = ironStorage.getDrives();
+  const students: Student[] = ironStorage.getStudents();
 
   const studentMap = new Map(students.map((s) => [s.id, s]));
   const driveMap = new Map(drives.map((d) => [d.id, d]));
+  const placements: Placement[] = ironStorage.getPlacements().filter((p) => driveMap.has(p.driveId));
 
   const [searchTerm, setSearchTerm] = useState('');
   const [companyFilter, setCompanyFilter] = useState('ALL');
