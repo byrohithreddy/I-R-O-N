@@ -41,7 +41,7 @@ export const AboutIron: React.FC = () => {
             <span>System Architecture &amp; Engineering Overview</span>
           </div>
           <span className="text-[11px] font-mono text-[#F0EBCE]">
-            v2.0 · Proprietary Campus Platform
+            v3.0 · Proprietary Campus Platform
           </span>
         </div>
         <p className="text-xs text-[#E3E8E1] leading-relaxed">
